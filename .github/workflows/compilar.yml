@@ -1,0 +1,80 @@
+# Compila o addon numa máquina Windows do GitHub (Visual Studio), roda os testes e monta o pacote.
+# - Todo envio para a main: o pacote fica para baixar em Actions > (a execução) > Artifacts.
+# - Etiqueta "v..." (ex.: v0.3.0 ou v0.4.0-teste): também publica a versão em Releases com o zip.
+#   Com "-" no nome vira pré-lançamento. Notas da versão: docs/notas/<etiqueta>.md, se existir.
+name: Compilar
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  testes-linux:
+    name: Testes (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testes do leitor e do tracker
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+          cmake --build build
+          ./build/kofc_tests
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Testes do editor HTML
+        run: node tests/editor_test.mjs
+
+  windows:
+    name: Addon (Windows)
+    runs-on: windows-latest
+    steps:
+      # Sem conversão de fim de linha: os arquivos de combos e os testes usam LF
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: ReShade e ImGui
+        shell: bash
+        run: scripts/fetch_deps.sh
+      - name: Configurar
+        run: cmake -S . -B build -A x64
+      - name: Compilar
+        run: cmake --build build --config Release
+      - name: Testes
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Montar o pacote
+        shell: bash
+        run: |
+          VERSION="$(grep -m1 -oE 'project\(kof_combos VERSION [0-9.]+' CMakeLists.txt | awk '{print $3}')"
+          NAME="KOF-Combos-v$VERSION"
+          STAGE="pacote/$NAME"
+          mkdir -p "$STAGE/Arquivos do mod" "$STAGE/Editor de combos"
+          cp build/Release/kof_combos.addon64 combos/kof-guia.txt assets/fontes/Lato-Medium.ttf assets/fontes/OFL-Lato.txt "$STAGE/Arquivos do mod/"
+          cp tools/editor-de-combos.html "$STAGE/Editor de combos/"
+          cp docs/como-instalar.html "$STAGE/COMO INSTALAR.html"
+          sed 's/$/\r/' docs/LEIA-ME.txt > "$STAGE/LEIA-ME.txt"
+          echo "NAME=$NAME" >> "$GITHUB_ENV"
+          ls -R pacote
+      - name: Guardar o pacote (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: pacote/${{ env.NAME }}
+          retention-days: 30
+      - name: Publicar a versão
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          (cd pacote && 7z a -tzip "$NAME.zip" "$NAME" > /dev/null)
+          ARGS=(--title "KOF Combos $TAG")
+          if [[ -f "docs/notas/$TAG.md" ]]; then ARGS+=(--notes-file "docs/notas/$TAG.md"); else ARGS+=(--generate-notes); fi
+          if [[ "$TAG" == *-* ]]; then ARGS+=(--prerelease); fi
+          gh release create "$TAG" "pacote/$NAME.zip" "${ARGS[@]}"
