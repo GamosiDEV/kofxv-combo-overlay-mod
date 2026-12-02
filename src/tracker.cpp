@@ -190,7 +190,7 @@ void ComboTracker::reset_counts()
 	drops_.assign(steps_.size(), 0);
 	current_ = confirmed_ = 0;
 	pending_since_ = -1.0;
-	finishing_ = false;
+	finishing_ = reserve_ = false;
 }
 
 void ComboTracker::drop(size_t at, DropReason why)
@@ -201,7 +201,7 @@ void ComboTracker::drop(size_t at, DropReason why)
 	last_drop_reason_ = why;
 	current_ = confirmed_ = 0;
 	pending_since_ = -1.0;
-	finishing_ = false;
+	finishing_ = reserve_ = false;
 }
 
 ComboTracker::Event ComboTracker::finish()
@@ -209,7 +209,7 @@ ComboTracker::Event ComboTracker::finish()
 	completions_++;
 	current_ = confirmed_ = 0;
 	pending_since_ = -1.0;
-	finishing_ = false;
+	finishing_ = reserve_ = false;
 	return Event::Completed;
 }
 
@@ -248,15 +248,24 @@ ComboTracker::Event ComboTracker::update(char dir, uint8_t held, double now, int
 			if (confirmed_ == current_ && !finishing_) unclaimed_hit_ = now;
 			confirmed_ = current_;
 			pending_since_ = -1.0;
+			reserve_ = false; // acertou de verdade
 			last_progress_ = now; // não mexe em last_match_: o comando do próximo golpe pode já ter começado
 			if (finishing_) return finish();
 		} else if (before > 0 && hits == 0 && confirmed_ > 0) {
-			drop(confirmed_, DropReason::Broke);
+			if (reserve_ && finishing_) return finish(); // o último golpe tinha acertado antes de eu reconhecer
+			drop(reserve_ ? current_ : confirmed_, DropReason::Broke);
 			return Event::Dropped;
 		}
 		if (pending_since_ >= 0.0 && now - pending_since_ > timing.hit_wait_ms) {
-			drop(confirmed_, DropReason::NoHit);
-			return Event::Dropped;
+			if (reserve_) { // o hit dele tinha chegado antes do botão
+				confirmed_ = current_;
+				pending_since_ = -1.0;
+				reserve_ = false;
+				if (finishing_) return finish();
+			} else {
+				drop(confirmed_, DropReason::NoHit);
+				return Event::Dropped;
+			}
 		}
 	}
 	if (finishing_) return Event::None; // esperando o último golpe acertar
@@ -311,10 +320,11 @@ void ComboTracker::pressed_step(const Step &step, double now)
 	last_match_ = last_progress_ = now;
 	if (last_hits_ < 0) confirmed_ = current_;
 	else if (step_needs_hit(step)) {
-		if (pending_since_ < 0.0 && now - unclaimed_hit_ <= frames(timing.hit_early)) {
-			confirmed_ = current_; // o hit que acabou de chegar era deste golpe
+		if (pending_since_ < 0.0) {
+			pending_since_ = now;
+			reserve_ = now - unclaimed_hit_ <= frames(timing.hit_early);
 			unclaimed_hit_ = -1e18;
-		} else if (pending_since_ < 0.0) pending_since_ = now;
+		}
 	} else if (pending_since_ < 0.0) {
 		confirmed_ = current_; // não precisa acertar e nada antes está esperando
 	}

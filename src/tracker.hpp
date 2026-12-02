@@ -39,7 +39,7 @@ struct TrackerTiming {
 	double drop_ms = 1500.0;   // sem avançar por este tempo = caiu
 	double hit_wait_ms = 1000.0; // com os hits do jogo: golpe apertado sem acertar por este tempo = não acertou
 	int button_early = 4; // especial: botão apertado até isto antes de completar o comando também vale
-	int hit_early = 12;   // hit que chegou sem golpe esperando, até isto antes do botão: conta para o golpe
+	int hit_early = 12;   // hit que chegou sem golpe esperando, até isto antes do botão: reserva para o golpe
 };
 
 class ComboTracker {
@@ -96,6 +96,9 @@ private:
 	double last_match_ = -1e18;    // último passo reconhecido (comandos e botões depois dele são novos)
 	double last_progress_ = -1e18; // último passo ou acerto (para o tempo de "parou no meio")
 	double unclaimed_hit_ = -1e18; // hit que chegou sem nenhum golpe esperando
+	// O golpe esperando tem um hit adiantado de reserva (o jogo soltou o golpe antes de eu reconhecer o
+	// comando). Só vale se o hit dele não chegar: assim, quando o golpe acerta de verdade, é esse hit que conta.
+	bool reserve_ = false;
 	int attempts_ = 0, completions_ = 0, last_drop_step_ = -1;
 	size_t confirmed_ = 0;
 	int last_hits_ = -1;

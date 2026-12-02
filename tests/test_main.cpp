@@ -479,7 +479,35 @@ static void test_tracker()
 		s.in('2', 0, 3);
 		s.hits = 2; // 2A saiu no jogo e acertou
 		s.in('2', 0, 3).in('2', A, 2); // e só este A foi reconhecido
-		EXPECT_EQ(s.events, "aC");
+		EXPECT_EQ(s.events, "aa"); // espera um pouco: o hit dele pode ainda chegar
+		s.in('5', 0, 70);
+		EXPECT_EQ(s.events, "aaC"); // não chegou: vale o hit adiantado, sem vermelho
+		EXPECT_EQ(std::to_string(s.t.completions()), "1");
+	}
+	{ // com hit adiantado de reserva, mas o golpe acerta de verdade: completa com o hit dele
+		Sim s("2B > 2A");
+		s.hits = 0;
+		s.in('2', B, 2);
+		s.hits = 1;
+		s.in('2', 0, 3);
+		s.hits = 2;
+		s.in('2', 0, 3).in('2', A, 2).in('2', 0, 3);
+		EXPECT_EQ(s.events, "aa");
+		s.hits = 3;
+		s.in('5', 0, 1);
+		EXPECT_EQ(s.events, "aaC");
+	}
+	{ // com hit adiantado de reserva, o combo acaba (hits a 0) antes de 1 s: completou, não caiu
+		Sim s("2B > 2A");
+		s.hits = 0;
+		s.in('2', B, 2);
+		s.hits = 1;
+		s.in('2', 0, 3);
+		s.hits = 2;
+		s.in('2', 0, 3).in('2', A, 2).in('2', 0, 10);
+		s.hits = 0;
+		s.in('5', 0, 2);
+		EXPECT_EQ(s.events, "aaC");
 	}
 }
 
