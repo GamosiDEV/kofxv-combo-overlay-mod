@@ -35,4 +35,5 @@ cp build/windows/kof_combos.addon64 dist/
 cp combos/kof-combos.txt dist/
 cp tools/editor-de-combos.html dist/
 [[ -f combos/kof-guia.txt ]] && cp combos/kof-guia.txt dist/
-echo "Pronto: dist/kof_combos.addon64, kof-combos.txt, kof-guia.txt e editor-de-combos.html"
+cp assets/fontes/Lato-Medium.ttf assets/fontes/OFL-Lato.txt dist/
+echo "Pronto: dist/kof_combos.addon64, kof-combos.txt, kof-guia.txt, editor-de-combos.html e a fonte Lato"

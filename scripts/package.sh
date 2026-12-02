@@ -7,14 +7,14 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 VERSION="$(grep -m1 -oE 'project\(kof_combos VERSION [0-9.]+' CMakeLists.txt | awk '{print $3}')"
 NAME="KOF-Combos-v$VERSION"
-for f in dist/kof_combos.addon64 dist/kof-guia.txt dist/editor-de-combos.html; do
+for f in dist/kof_combos.addon64 dist/kof-guia.txt dist/editor-de-combos.html dist/Lato-Medium.ttf dist/OFL-Lato.txt; do
 	[[ -f "$f" ]] || { echo "Falta $f: rode scripts/build.sh antes." >&2; exit 1; }
 done
 
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/$NAME/Arquivos do mod" "$STAGE/$NAME/Editor de combos"
-cp dist/kof_combos.addon64 dist/kof-guia.txt "$STAGE/$NAME/Arquivos do mod/"
+cp dist/kof_combos.addon64 dist/kof-guia.txt dist/Lato-Medium.ttf dist/OFL-Lato.txt "$STAGE/$NAME/Arquivos do mod/"
 cp dist/editor-de-combos.html "$STAGE/$NAME/Editor de combos/"
 cp docs/como-instalar.html "$STAGE/$NAME/COMO INSTALAR.html"
 # LEIA-ME com quebras de linha do Windows, para abrir certo no Bloco de Notas antigo

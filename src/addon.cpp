@@ -106,7 +106,8 @@ struct State {
 	bool visible = true;
 	bool mirrored = false;
 	float scale = 1.0f;
-	float opacity = 0.70f;
+	float opacity = 0.90f;
+	bool compact = false; // caixa compacta: só o combo, os passos e a situação
 	float pos_x = 0.02f; // canto superior esquerdo da caixa (ela cresce para a direita e para baixo)
 	float pos_y = 0.55f;
 
@@ -251,6 +252,7 @@ void save_config()
 	reshade::set_config_value(nullptr, kSection, "RightSide", g.mirrored);
 	reshade::set_config_value(nullptr, kSection, "Scale", g.scale);
 	reshade::set_config_value(nullptr, kSection, "Opacity", g.opacity);
+	reshade::set_config_value(nullptr, kSection, "Compact", g.compact);
 	reshade::set_config_value(nullptr, kSection, "PanelLeft", g.pos_x);
 	reshade::set_config_value(nullptr, kSection, "PanelTop", g.pos_y);
 	if (const kofc::LibraryCharacter *c = current_character()) {
@@ -283,6 +285,7 @@ void load_config()
 	reshade::get_config_value(nullptr, kSection, "RightSide", g.mirrored);
 	reshade::get_config_value(nullptr, kSection, "Scale", g.scale);
 	reshade::get_config_value(nullptr, kSection, "Opacity", g.opacity);
+	reshade::get_config_value(nullptr, kSection, "Compact", g.compact);
 	reshade::get_config_value(nullptr, kSection, "PanelLeft", g.pos_x);
 	reshade::get_config_value(nullptr, kSection, "PanelTop", g.pos_y);
 	char name[256] = {};
@@ -787,13 +790,26 @@ void handle_keys(reshade::api::effect_runtime *rt)
 // ---------------------------------------------------------------- desenho
 
 // Cores dos botões do Neo Geo, as mesmas do guia do KOF 2002.
-const ImU32 kButtonColor[4] = {IM_COL32(215, 38, 61, 255), IM_COL32(234, 169, 0, 255), IM_COL32(31, 154, 82, 255), IM_COL32(42, 99, 208, 255)};
+const ImU32 kButtonColor[4] = {IM_COL32(255, 135, 151, 255), IM_COL32(255, 206, 110, 255), IM_COL32(135, 230, 174, 255), IM_COL32(156, 191, 255, 255)};
 const ImU32 kWhite = IM_COL32(242, 239, 232, 255);
 const ImU32 kMuted = IM_COL32(174, 170, 162, 255);
 const ImU32 kAccent = IM_COL32(255, 196, 64, 255);
 const ImU32 kPill = IM_COL32(255, 255, 255, 36);
 const ImU32 kWarn = IM_COL32(255, 128, 128, 255);
-const ImU32 kInk = IM_COL32(23, 23, 27, 255);
+const ImU32 kInk = IM_COL32(28, 23, 25, 255);
+
+// Paleta da caixa (modelo escolhido pelo usuário)
+namespace pal {
+const ImU32 bg = IM_COL32(25, 27, 32, 255);
+const ImU32 border = IM_COL32(75, 74, 81, 255);
+const ImU32 gold = IM_COL32(255, 206, 110, 255);
+const ImU32 gold_soft = IM_COL32(241, 216, 168, 255);
+const ImU32 gold_text = IM_COL32(255, 225, 163, 255);
+const ImU32 text = IM_COL32(248, 246, 242, 255);
+const ImU32 muted = IM_COL32(183, 182, 188, 255);
+const ImU32 ok = IM_COL32(165, 237, 190, 255);
+const ImU32 bad = IM_COL32(255, 170, 165, 255);
+} // namespace pal
 
 ImVec2 measure(const char *text, float size)
 {
@@ -859,7 +875,8 @@ void draw_button(ImDrawList *dl, ImVec2 c, float s, char b, bool dim = false)
 	const float fs = s * 0.62f;
 	const char text[2] = {b, 0};
 	const ImVec2 ts = measure(text, fs);
-	draw_text(dl, ImVec2(c.x - ts.x * 0.5f, c.y - ts.y * 0.5f), fs, b == 'B' ? kInk : kWhite, text);
+	draw_text(dl, ImVec2(c.x - ts.x * 0.5f, c.y - ts.y * 0.5f), fs, dim ? IM_COL32(28, 23, 25, 140) : kInk, text);
+	draw_text(dl, ImVec2(c.x - ts.x * 0.5f + std::max(1.0f, fs * 0.04f), c.y - ts.y * 0.5f), fs, dim ? IM_COL32(28, 23, 25, 140) : kInk, text);
 }
 
 // Uma peça desenhável do combo, já com tamanho medido.
@@ -876,7 +893,7 @@ struct Piece {
 
 using Group = std::vector<Piece>; // golpe + conector; a quebra de linha só acontece entre grupos
 
-std::vector<Group> build_groups(const std::vector<kofc::Token> &tokens, float s, bool mirrored)
+std::vector<Group> build_groups(const std::vector<kofc::Token> &tokens, float s, bool mirrored, bool chip = false)
 {
 	std::vector<Group> groups(1);
 	const float small = s * 0.58f;
@@ -929,10 +946,24 @@ std::vector<Group> build_groups(const std::vector<kofc::Token> &tokens, float s,
 				const bool after_motion = i == 0 && !groups.back().empty() &&
 					(groups.back().back().kind == Piece::Arrow || groups.back().back().kind == Piece::Hold);
 				p.gap = i == 0 ? (after_motion ? s * 0.04f : tok_gap) : s * 0.02f;
+				if (chip && after_motion) { // nos blocos: ↓ + B
+					Piece plus{Piece::Text, "+", pal::muted, s * 0.45f};
+					plus.token = token;
+					plus.w = measure("+", plus.font).x;
+					plus.gap = s * 0.05f;
+					groups.back().push_back(plus);
+					p.gap = s * 0.05f;
+				}
 				groups.back().push_back(p);
 			}
 			break;
-		case K::Prefix: add_text(Piece::Pill, t.text, kMuted, small); break;
+		case K::Prefix:
+			if (chip) { // "Perto", "Agachado" em texto dourado, como no modelo
+				std::string label = t.text;
+				if (!label.empty() && label[0] >= 'a' && label[0] <= 'z') label[0] = static_cast<char>(label[0] - 'a' + 'A');
+				add_text(Piece::Text, label, pal::gold_text, s * 0.5f);
+			} else add_text(Piece::Pill, t.text, kMuted, small);
+			break;
 		case K::Label: add_text(Piece::Pill, t.text, kAccent, small); break;
 		case K::HitCount: add_text(Piece::Pill, "acerto " + t.text, kMuted, small); break;
 		case K::Damage: add_text(Piece::Pill, t.text, kMuted, small); break;
@@ -1138,7 +1169,13 @@ void draw_rows(const std::vector<Row> &rows, float s, float pad, float W, float 
 	const ImVec2 pos(std::clamp(g.pos_x * W, 0.0f, std::max(0.0f, W - size.x)), std::clamp(g.pos_y * H, 0.0f, std::max(0.0f, H - size.y)));
 	// Lista de fundo: fica atrás das janelas do ReShade quando o menu está aberto.
 	ImDrawList *dl = ImGui::GetBackgroundDrawList(nullptr);
-	dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), IM_COL32(12, 12, 16, static_cast<int>(g.opacity * 255.0f)), s * 0.3f, 0);
+	// Cartão: fundo escuro, borda fina e a faixa dourada à esquerda
+	const ImVec2 end(pos.x + size.x, pos.y + size.y);
+	const float round = s * 0.22f;
+	const int alpha = static_cast<int>(std::clamp(g.opacity, 0.0f, 1.0f) * 255.0f);
+	dl->AddRectFilled(pos, end, (pal::bg & 0x00FFFFFFu) | (static_cast<ImU32>(alpha) << 24), round, 0);
+	dl->AddRect(pos, end, (pal::border & 0x00FFFFFFu) | (static_cast<ImU32>(std::min(255, alpha + 30)) << 24), round, 0, 1.0f);
+	dl->AddRectFilled(pos, ImVec2(pos.x + std::max(3.0f, s * 0.1f), end.y), pal::gold, round, ImDrawFlags_RoundCornersLeft);
 	float y = pos.y + pad;
 	for (const Row &r : rows) {
 		y += r.gap;
@@ -1224,6 +1261,200 @@ void add_details(std::vector<Row> &rows, const kofc::Combo &co, const ResolvedCo
 		}
 		used += out[i].gap + out[i].h;
 		rows.push_back(std::move(out[i]));
+	}
+}
+
+// ---------------------------------------------------------------- caixa nova (cartão com blocos por passo)
+
+ImVec2 measure_bold(const char *text, float size)
+{
+	ImVec2 m = measure(text, size);
+	m.x += std::max(1.0f, size * 0.035f);
+	return m;
+}
+
+// Negrito: o ReShade só tem uma fonte, então desenha duas vezes, um pouco deslocado.
+void draw_bold(ImDrawList *dl, ImVec2 pos, float size, ImU32 col, const std::string &text, float wrap = 0.0f)
+{
+	draw_text(dl, pos, size, col, text, wrap);
+	draw_text(dl, ImVec2(pos.x + std::max(1.0f, size * 0.035f), pos.y), size, col, text, wrap);
+}
+
+// Maiúsculas em UTF-8 (ASCII e acentos do português; o resto fica como está)
+std::string upper_utf8(const std::string &in)
+{
+	std::string out = in;
+	for (size_t i = 0; i < out.size(); ++i) {
+		const unsigned char c = static_cast<unsigned char>(out[i]);
+		if (c >= 'a' && c <= 'z') out[i] = static_cast<char>(c - 32);
+		else if (c == 0xC3 && i + 1 < out.size()) {
+			const unsigned char d = static_cast<unsigned char>(out[i + 1]);
+			if (d >= 0xA0 && d <= 0xBE && d != 0xB7) out[i + 1] = static_cast<char>(d - 0x20);
+			++i;
+		}
+	}
+	return out;
+}
+
+// Os símbolos ✓ e setas não estão na fonte do ReShade: desenhados à mão.
+void draw_check(ImDrawList *dl, ImVec2 c, float size, ImU32 col)
+{
+	const ImVec2 pts[3] = {ImVec2(c.x - size * 0.36f, c.y + size * 0.02f), ImVec2(c.x - size * 0.10f, c.y + size * 0.28f), ImVec2(c.x + size * 0.38f, c.y - size * 0.30f)};
+	dl->AddPolyline(pts, 3, col, 0, std::max(1.5f, size * 0.16f));
+}
+
+// Uma etiqueta com moldura ("Guia F4", "Início 1/2 F3")
+struct Badge {
+	std::string text;
+	ImU32 fill, line, color;
+	float w = 0.0f, h = 0.0f;
+};
+Badge make_badge(const std::string &text, float font, ImU32 fill, ImU32 line, ImU32 color)
+{
+	Badge b{text, fill, line, color};
+	const ImVec2 m = measure_bold(text.c_str(), font);
+	b.w = m.x + font * 0.9f;
+	b.h = m.y + font * 0.35f;
+	return b;
+}
+void draw_badge(ImDrawList *dl, const Badge &b, ImVec2 pos, float font)
+{
+	dl->AddRectFilled(pos, ImVec2(pos.x + b.w, pos.y + b.h), b.fill, font * 0.25f, 0);
+	dl->AddRect(pos, ImVec2(pos.x + b.w, pos.y + b.h), b.line, font * 0.25f, 0, 1.0f);
+	draw_bold(dl, ImVec2(pos.x + font * 0.45f, pos.y + font * 0.175f), font, b.color, b.text);
+}
+
+// Um bloco da sequência: um passo do combo (com moldura e número) ou uma peça solta (conector, rótulo)
+struct Chip {
+	bool step = false;
+	int index = -1;          // passo (build_steps)
+	int first = 0, last = 0; // partes da notação
+	std::string instruction; // "Comece com", "Cancele em"...
+	std::vector<Piece> pieces;
+	float lead = 0.0f, w = 0.0f, x = 0.0f, y = 0.0f;
+};
+
+// Peças de um trecho da notação, numa linha só (sem quebra)
+std::vector<Piece> flat_pieces(const std::vector<kofc::Token> &tokens, int first, int last, float s, bool mirrored)
+{
+	std::vector<Piece> out;
+	if (first < 0 || last < first || static_cast<size_t>(last) >= tokens.size()) return out;
+	const std::vector<kofc::Token> part(tokens.begin() + first, tokens.begin() + last + 1);
+	float x = 0.0f;
+	for (Group &gr : build_groups(part, s, mirrored, true))
+		for (Piece p : gr) {
+			if (!out.empty()) x += p.gap;
+			p.x = x;
+			p.y = 0.0f;
+			if (p.token >= 0) p.token += first;
+			x += p.w;
+			out.push_back(p);
+		}
+	return out;
+}
+float pieces_width(const std::vector<Piece> &v) { return v.empty() ? 0.0f : v.back().x + v.back().w; }
+
+std::vector<Chip> build_chips(const std::vector<kofc::Token> &tokens, const std::vector<kofc::Step> &steps, float cs, bool mirrored)
+{
+	std::vector<Chip> chips;
+	std::string next = "Comece com";
+	bool repeated = false;
+	const float ord = measure("10", cs * 0.42f).x;
+	for (int i = 0; i < static_cast<int>(tokens.size());) {
+		std::vector<int> here; // passos que começam aqui (repetições "x3" viram cópias)
+		for (size_t k = 0; k < steps.size(); ++k)
+			if (steps[k].first_token == i) here.push_back(static_cast<int>(k));
+		if (!here.empty()) {
+			const int last = std::max(i, steps[static_cast<size_t>(here[0])].last_token);
+			const std::vector<Piece> pieces = flat_pieces(tokens, i, last, cs, mirrored);
+			for (size_t n = 0; n < here.size(); ++n) {
+				Chip c;
+				c.step = true;
+				c.index = here[n];
+				c.first = i;
+				c.last = last;
+				c.instruction = n == 0 ? next : "Repita";
+				c.pieces = pieces;
+				c.lead = ord + cs * 0.22f;
+				c.w = cs * 0.24f + c.lead + pieces_width(pieces) + cs * 0.24f;
+				chips.push_back(std::move(c));
+			}
+			repeated = here.size() > 1;
+			next = "Depois, faça";
+			i = last + 1;
+			continue;
+		}
+		using K = kofc::TokenKind;
+		const kofc::Token &t = tokens[static_cast<size_t>(i)];
+		if (t.kind == K::Repeat && repeated) { // já virou blocos repetidos
+			++i;
+			continue;
+		}
+		if (t.kind == K::Cancel) next = "Cancele em";
+		else if (t.kind == K::SuperCancel) next = "Emende";
+		else if (t.kind == K::Link) next = "Ligue com";
+		else if (t.kind == K::Chain) next = "Continue com";
+		const bool connector = t.kind == K::Cancel || t.kind == K::SuperCancel || t.kind == K::Link || t.kind == K::Chain || t.kind == K::Or;
+		Chip c;
+		c.first = c.last = i;
+		if (!connector) c.pieces = flat_pieces(tokens, i, i, cs * 0.8f, mirrored); // rótulos e notas soltos
+		c.w = pieces_width(c.pieces);
+		if (c.w > 0.0f) chips.push_back(std::move(c));
+		++i;
+	}
+	return chips;
+}
+
+// Posiciona os blocos em linhas de até max_w. Devolve o tamanho ocupado.
+ImVec2 flow_chips(std::vector<Chip> &chips, float cs, float max_w)
+{
+	const float h = cs * 1.18f, gap = cs * 0.2f, line_gap = cs * 0.22f;
+	float x = 0.0f, y = 0.0f, used = 0.0f;
+	for (Chip &c : chips) {
+		if (x > 0.0f && x + gap + c.w > max_w) {
+			x = 0.0f;
+			y += h + line_gap;
+		}
+		if (x > 0.0f) x += gap;
+		c.x = x;
+		c.y = y;
+		x += c.w;
+		used = std::max(used, x);
+	}
+	return ImVec2(used, chips.empty() ? 0.0f : y + h);
+}
+
+enum : uint8_t { kChipPending = 0, kChipDone, kChipPressed, kChipCurrent, kChipFailed };
+
+void draw_chips(ImDrawList *dl, const std::vector<Chip> &chips, ImVec2 origin, float cs, const std::vector<uint8_t> &states, bool numbered)
+{
+	const float h = cs * 1.18f, line_h = cs * 1.12f, ord_font = cs * 0.42f;
+	for (const Chip &c : chips) {
+		const ImVec2 p0(origin.x + c.x, origin.y + c.y), p1(p0.x + c.w, p0.y + h);
+		if (c.step) {
+			const uint8_t st = c.index >= 0 && static_cast<size_t>(c.index) < states.size() ? states[static_cast<size_t>(c.index)] : kChipPending;
+			ImU32 fill = IM_COL32(36, 38, 45, 255), line = IM_COL32(72, 75, 86, 255), ord = IM_COL32(205, 203, 211, 255);
+			if (st == kChipDone) { fill = IM_COL32(37, 53, 46, 255); line = IM_COL32(83, 105, 94, 255); ord = pal::ok; }
+			else if (st == kChipPressed) { fill = IM_COL32(58, 50, 36, 255); line = IM_COL32(138, 116, 66, 255); ord = pal::gold_text; }
+			else if (st == kChipCurrent) { fill = IM_COL32(68, 53, 34, 255); line = pal::gold; ord = pal::gold_text; }
+			else if (st == kChipFailed) { fill = IM_COL32(74, 41, 43, 255); line = pal::bad; ord = pal::bad; }
+			dl->AddRectFilled(p0, p1, fill, cs * 0.16f, 0);
+			dl->AddRect(p0, p1, line, cs * 0.16f, 0, 1.0f);
+			if (st == kChipCurrent || st == kChipFailed)
+				dl->AddLine(ImVec2(p0.x + cs * 0.12f, p1.y - cs * 0.05f), ImVec2(p1.x - cs * 0.12f, p1.y - cs * 0.05f), line, std::max(2.0f, cs * 0.07f));
+			const float ox = p0.x + cs * 0.24f, cy = p0.y + h * 0.5f;
+			if (st == kChipDone) draw_check(dl, ImVec2(ox + c.lead * 0.35f, cy), cs * 0.42f, ord);
+			else {
+				const std::string n = st == kChipFailed ? "!" : numbered ? std::to_string(c.index + 1) : std::string();
+				const ImVec2 m = measure_bold(n.c_str(), ord_font);
+				draw_bold(dl, ImVec2(ox, cy - m.y * 0.5f), ord_font, ord, n);
+			}
+			const std::vector<Group> one{c.pieces};
+			draw_pieces(dl, one, ImVec2(ox + c.lead, p0.y + (h - line_h) * 0.5f), cs);
+		} else {
+			const std::vector<Group> one{c.pieces};
+			draw_pieces(dl, one, ImVec2(p0.x, p0.y + (h - line_h) * 0.5f), cs * 0.8f);
+		}
 	}
 }
 
@@ -1345,6 +1576,8 @@ void on_overlay(reshade::api::effect_runtime *rt)
 			// Com os dados do jogo, o passo só fica verde quando o golpe acerta.
 			const int hits = game_live() && g.game.combo_known ? g.game.combo[g.player] : -1;
 			const auto ev = g.tracker.update(relative, buttons, t, hits);
+			// O resultado (saiu / onde caiu) fica na tela até você começar a próxima tentativa.
+			if (ev == kofc::ComboTracker::Event::Advanced && g.tracker.current() == 1) g.flash = 0;
 			if (ev == kofc::ComboTracker::Event::Completed) {
 				g.flash = 1;
 				g.flash_until = GetTickCount64() + 900;
@@ -1373,9 +1606,9 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	const bool show_done = !cal.done_message.empty() && GetTickCount64() < cal.done_until;
 	const bool show_inputs = g.show_history || cal.active || show_done;
 	// Modo memória: depois dos primeiros golpes do combo a caixa some; volta quando você termina ou erra.
-	// Enquanto pisca o resultado (completou / onde parou), ela fica na tela.
-	const bool flashing = g.flash != 0 && GetTickCount64() < g.flash_until;
-	const bool memory_hidden = g.memory && tracking && !flashing && g.tracker.size() > static_cast<size_t>(g.memory_after) &&
+	// Enquanto mostra o resultado (completou / onde parou), ela fica na tela.
+	const bool result_shown = tracking && g.flash != 0 && g.tracker.current() == 0;
+	const bool memory_hidden = g.memory && tracking && !result_shown && g.tracker.size() > static_cast<size_t>(g.memory_after) &&
 		g.tracker.current() >= static_cast<size_t>(g.memory_after);
 	if ((!g.visible || memory_hidden) && !show_inputs) return;
 
@@ -1392,87 +1625,230 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	std::vector<Row> rows;
 
 	if (g.visible && !memory_hidden) {
-		// Cabeçalho: personagem · combo                categoria · n/total   P1/P2
-		std::string title = ch != nullptr ? ch->name : std::string("KOF Combos");
-		std::string right;
-		if (co != nullptr) {
-			title += "  \xC2\xB7  " + co->name;
-			const std::string cat = current_category_label();
-			const size_t total = current_filtered().size();
-			right = (cat.empty() ? std::string("Todos") : cat) + "  " + std::to_string(clamp_index(g.combo, static_cast<int>(total)) + 1) + "/" + std::to_string(total);
-		}
-		if (g.memory) right += std::string(right.empty() ? "" : "   ") + "memória";
-		right += std::string(right.empty() ? "" : "   ") + (g.mirrored ? "lado direito" : "lado esquerdo");
+		const float hdr = s * 0.42f;     // cabeçalho e dados
+		const float body_font = s * 0.5f; // situação e notas
+		const float cs = s * 0.8f;        // tamanho das setas e botões nos blocos
+
+		// Cabeçalho: SHUN'EI  Esquerda →                     [Guia F4]
 		{
+			const std::string who = ch != nullptr ? upper_utf8(ch->name) : std::string("KOF COMBOS");
+			const std::string side = g.mirrored ? "Direita" : "Esquerda";
+			const std::string guide_key = key_label(kofc::Action::ToggleDetails);
+			const Badge guide = make_badge("Guia" + (guide_key.empty() ? std::string() : " " + guide_key), hdr * 0.9f,
+				g.show_details ? IM_COL32(54, 48, 42, 255) : IM_COL32(36, 37, 42, 255), g.show_details ? IM_COL32(103, 85, 56, 255) : IM_COL32(77, 77, 86, 255),
+				g.show_details ? pal::gold_text : IM_COL32(234, 232, 237, 255));
+			std::string tags;
+			if (g.memory) tags = "Memória";
+			const ImVec2 wm = measure_bold(who.c_str(), hdr), sm = measure(side.c_str(), hdr), tm = measure(tags.c_str(), hdr);
 			Row r;
-			const ImVec2 tsz = measure(title.c_str(), small), rsz = measure(right.c_str(), small);
-			r.w = tsz.x + s + rsz.x;
-			r.h = tsz.y;
-			r.draw = [title, right, rsz, small](ImDrawList *dl, float x, float y, float inner_w) {
-				draw_text(dl, ImVec2(x, y), small, kAccent, title);
-				draw_text(dl, ImVec2(x + inner_w - rsz.x, y), small, kMuted, right);
+			r.w = wm.x + hdr * 0.7f + sm.x + hdr * 1.2f + s + (tags.empty() ? 0.0f : tm.x + hdr) + guide.w;
+			r.h = std::max(wm.y, guide.h);
+			const bool mirrored = g.mirrored;
+			r.draw = [=](ImDrawList *dl, float x, float y, float inner_w) {
+				const float ty = y + (r.h - wm.y) * 0.5f;
+				draw_bold(dl, ImVec2(x, ty), hdr, pal::gold_soft, who);
+				const float sx = x + wm.x + hdr * 0.7f;
+				draw_text(dl, ImVec2(sx, ty), hdr, pal::muted, side);
+				draw_arrow(dl, ImVec2(sx + sm.x + hdr * 0.65f, ty + wm.y * 0.5f), hdr * 1.1f, mirrored ? '4' : '6', pal::muted);
+				float rx = x + inner_w - guide.w;
+				draw_badge(dl, guide, ImVec2(rx, y + (r.h - guide.h) * 0.5f), hdr * 0.9f);
+				if (!tags.empty()) draw_bold(dl, ImVec2(rx - hdr * 0.8f - tm.x, ty), hdr, pal::gold, tags);
 			};
 			rows.push_back(std::move(r));
 		}
 
 		if (co != nullptr) {
-			// O combo desenhado, com a marcação dos passos
-			auto groups = std::make_shared<std::vector<Group>>(build_groups(resolved.tokens, s, g.mirrored));
-			const ImVec2 body = flow(*groups, s, max_body);
-			auto states = std::make_shared<std::vector<uint8_t>>();
-			std::string track_line;
-			if (tracking && g.tracker.size() > 0) {
-				states->assign(resolved.tokens.size(), kTokNone);
-				const bool flashing = g.flash != 0 && GetTickCount64() < g.flash_until;
-				const auto &steps = g.tracker.steps();
-				for (size_t k = 0; k < steps.size(); ++k) {
-					uint8_t v = k < g.tracker.confirmed() ? kTokDone : k < g.tracker.current() ? kTokPressed : k == g.tracker.current() ? kTokCurrent : kTokNone;
-					if (flashing && g.flash == 1) v = kTokCompleted;
-					if (flashing && g.flash == 2 && static_cast<int>(k) == g.flash_step) v = kTokDropped;
-					for (int t = steps[k].first_token; t <= steps[k].last_token; ++t)
-						if (t >= 0 && static_cast<size_t>(t) < states->size()) (*states)[static_cast<size_t>(t)] = v;
-				}
-				if (g.tracker.attempts() > 0)
-					track_line = "Completos: " + std::to_string(g.tracker.completions()) + " de " + std::to_string(g.tracker.attempts());
-				if (flashing && g.flash == 1) track_line = (g.tracker.using_hits() ? "Saiu, acertou tudo!  " : "Saiu!  ") + track_line;
-				if (flashing && g.flash == 2) {
-					using R = kofc::ComboTracker::DropReason;
-					const std::string n = std::to_string(g.flash_step + 1);
-					std::string why = "Parou no passo " + n + ".";
-					if (g.flash_reason == R::NoHit) why = "O passo " + n + " não acertou (defendeu ou errou).";
-					else if (g.flash_reason == R::Broke) why = "O combo caiu no passo " + n + ".";
-					else if (g.flash_reason == R::Restarted) why = "Recomeçou (parou no passo " + n + ").";
-					track_line = why + "  " + track_line;
-				}
+			// Título do combo
+			{
+				const float tf = s * 0.74f;
+				const std::string name = co->name;
+				const ImVec2 m = measure_wrapped(name.c_str(), tf, max_body);
+				Row r;
+				r.w = m.x + tf * 0.05f;
+				r.h = m.y;
+				r.gap = gap * 0.35f;
+				r.draw = [=](ImDrawList *dl, float x, float y, float) { draw_bold(dl, ImVec2(x, y), tf, pal::text, name, max_body); };
+				rows.push_back(std::move(r));
 			}
-			Row body_row;
-			body_row.w = body.x;
-			body_row.h = body.y;
-			body_row.gap = gap;
-			body_row.draw = [groups, states, s](ImDrawList *dl, float x, float y, float) { draw_pieces(dl, *groups, ImVec2(x, y), s, states->empty() ? nullptr : states.get()); };
-			rows.push_back(std::move(body_row));
 
-			// Opções de início (F3 / Shift+F3)
+			// Dados: Sem barra · No canto · Dano ref. 194 · 3 de 15   [Início 1/2 F3]
 			const std::vector<int> &sel = variation_selection(co);
-			int with_choice = 0;
-			for (size_t v = 0; v < co->variations.size(); ++v) {
-				const auto &var = co->variations[v];
-				std::string line;
-				if (var.options.empty()) line = var.label + ": a fonte não confirma esta parte";
-				else if (var.options.size() > 1) {
-					const std::string key = key_label(with_choice++ == 0 ? kofc::Action::NextOption : kofc::Action::NextOption2);
-					line = var.label + ": opção " + std::to_string(clamp_index(v < sel.size() ? sel[v] : 0, static_cast<int>(var.options.size())) + 1) + " de " +
-						std::to_string(var.options.size()) + (key.empty() ? std::string() : " (" + key + " troca)");
+			if (!g.compact) {
+				std::string meta;
+				auto add = [&](const std::string &part) {
+					if (!part.empty()) meta += (meta.empty() ? "" : "  \xC2\xB7  ") + part;
+				};
+				if (co->cost >= 0.0 || !co->kind.empty()) add(kofc::category_of(*co));
+				add(co->position);
+				if (!co->damage.empty()) add("Dano ref. " + co->damage);
+				const size_t total = current_filtered().size();
+				if (total > 1) add(std::to_string(clamp_index(g.combo, static_cast<int>(total)) + 1) + " de " + std::to_string(total));
+				std::vector<Badge> badges;
+				int with_choice = 0;
+				for (size_t v = 0; v < co->variations.size(); ++v) {
+					const auto &var = co->variations[v];
+					std::string label = var.label;
+					if (label.rfind("In\xC3\xAD" "cio", 0) == 0) label = "In\xC3\xAD" "cio";
+					if (var.options.empty())
+						badges.push_back(make_badge(label + ": a fonte n\xC3\xA3o confirma", hdr * 0.9f, IM_COL32(74, 41, 43, 255), pal::bad, pal::bad));
+					else if (var.options.size() > 1) {
+						const std::string key = key_label(with_choice++ == 0 ? kofc::Action::NextOption : kofc::Action::NextOption2);
+						const int cur = clamp_index(v < sel.size() ? sel[v] : 0, static_cast<int>(var.options.size())) + 1;
+						badges.push_back(make_badge(label + " " + std::to_string(cur) + "/" + std::to_string(var.options.size()) + (key.empty() ? std::string() : "  " + key),
+							hdr * 0.9f, IM_COL32(52, 44, 33, 255), IM_COL32(118, 96, 62, 255), pal::gold_text));
+					}
 				}
-				if (!line.empty()) rows.push_back(text_row(line, small, var.options.empty() ? kWarn : kAccent, max_body, gap * 0.5f));
+				if (!meta.empty() || !badges.empty()) {
+					const ImVec2 mm = measure(meta.c_str(), hdr);
+					// Linha 1: os dados; as etiquetas vão ao lado se couberem, senão na linha de baixo
+					float bw = 0.0f, bh = 0.0f;
+					for (const Badge &b : badges) {
+						bw += b.w + hdr * 0.5f;
+						bh = std::max(bh, b.h);
+					}
+					const bool same_line = meta.empty() || mm.x + hdr + bw <= max_body;
+					Row r;
+					r.gap = gap * 0.3f;
+					r.w = same_line ? mm.x + (meta.empty() ? 0.0f : hdr) + bw : std::max(mm.x, bw);
+					r.h = same_line ? std::max(mm.y, bh) : mm.y + gap * 0.3f + bh;
+					r.draw = [=](ImDrawList *dl, float x, float y, float) {
+						if (!meta.empty()) draw_text(dl, ImVec2(x, y + (same_line ? (r.h - mm.y) * 0.5f : 0.0f)), hdr, IM_COL32(214, 210, 219, 255), meta);
+						float bx = same_line ? x + mm.x + (meta.empty() ? 0.0f : hdr) : x;
+						const float by = same_line ? y + (r.h - bh) * 0.5f : y + mm.y + gap * 0.3f;
+						for (const Badge &b : badges) {
+							draw_badge(dl, b, ImVec2(bx, by), hdr * 0.9f);
+							bx += b.w + hdr * 0.5f;
+						}
+					};
+					rows.push_back(std::move(r));
+				}
 			}
-			const std::string meta = meta_line(*entry);
-			if (!meta.empty()) rows.push_back(text_row(meta, tiny, kMuted, max_body, gap * 0.5f));
-			if (!co->note.empty()) rows.push_back(text_row(co->note, small, kMuted, max_body, gap * 0.5f));
-			if (!track_line.empty()) {
-				const bool flashing = g.flash != 0 && GetTickCount64() < g.flash_until;
-				rows.push_back(text_row(track_line, small, flashing ? (g.flash == 1 ? IM_COL32(83, 208, 140, 255) : kWarn) : kMuted, max_body, gap * 0.5f));
+
+			// A sequência em blocos, um por golpe
+			const std::vector<kofc::Step> steps = tracking && g.tracker.size() > 0 ? g.tracker.steps() : kofc::build_steps(resolved.tokens);
+			auto chips = std::make_shared<std::vector<Chip>>(build_chips(resolved.tokens, steps, cs, g.mirrored));
+			const bool has_steps = std::any_of(chips->begin(), chips->end(), [](const Chip &c) { return c.step; });
+			if (has_steps) {
+				auto states = std::make_shared<std::vector<uint8_t>>(steps.size(), kChipPending);
+				const bool show_track = tracking && g.tracker.size() > 0;
+				if (show_track) {
+					for (size_t k = 0; k < steps.size(); ++k) {
+						uint8_t v = kChipPending;
+						if (result_shown && g.flash == 1) v = kChipDone;
+						else if (result_shown && g.flash == 2) v = static_cast<int>(k) < g.flash_step ? kChipDone : static_cast<int>(k) == g.flash_step ? kChipFailed : kChipPending;
+						else v = k < g.tracker.confirmed() ? kChipDone : k < g.tracker.current() ? kChipPressed : k == g.tracker.current() ? kChipCurrent : kChipPending;
+						(*states)[k] = v;
+					}
+				}
+				const ImVec2 sz = flow_chips(*chips, cs, max_body);
+				Row r;
+				r.w = sz.x;
+				r.h = sz.y;
+				r.gap = gap * 0.6f;
+				r.draw = [chips, states, cs](ImDrawList *dl, float x, float y, float) { draw_chips(dl, *chips, ImVec2(x, y), cs, *states, true); };
+				rows.push_back(std::move(r));
+			} else {
+				// Sem golpes reconhecidos (só texto): desenha a notação como antes
+				auto groups = std::make_shared<std::vector<Group>>(build_groups(resolved.tokens, cs, g.mirrored));
+				const ImVec2 body = flow(*groups, cs, max_body);
+				Row r;
+				r.w = body.x;
+				r.h = body.y;
+				r.gap = gap * 0.6f;
+				r.draw = [groups, cs](ImDrawList *dl, float x, float y, float) { draw_pieces(dl, *groups, ImVec2(x, y), cs); };
+				rows.push_back(std::move(r));
 			}
+
+			// Situação: Agora <passo>          Passo 2 de 3 / Completos 1 de 2
+			{
+				using R = kofc::ComboTracker::DropReason;
+				const size_t nsteps = steps.size();
+				std::string lead, text, advice, right1, right2;
+				ImU32 lead_col = pal::gold;
+				bool check = false;
+				std::shared_ptr<std::vector<Piece>> cmd;
+				if (tracking && nsteps > 0) {
+					const size_t cur = std::min(g.tracker.current(), nsteps - 1);
+					right1 = result_shown ? std::string("Fim da sequ\xC3\xAA" "ncia") : "Passo " + std::to_string(cur + 1) + " de " + std::to_string(nsteps);
+					if (g.tracker.attempts() > 0) right2 = "Completos " + std::to_string(g.tracker.completions()) + " de " + std::to_string(g.tracker.attempts());
+					if (result_shown && g.flash == 1) {
+						check = true;
+						lead_col = pal::ok;
+						lead = "Combo conclu\xC3\xAD" "do.";
+						if (g.tracker.using_hits()) advice = "Acertou tudo.";
+						right1 = "Fim da sequ\xC3\xAA" "ncia";
+					} else if (result_shown && g.flash == 2) {
+						lead_col = pal::bad;
+						const std::string n = std::to_string(g.flash_step + 1);
+						right1 = "Passo " + n + " de " + std::to_string(nsteps);
+						if (g.flash_reason == R::NoHit && g.flash_step == 0) { lead = "! O primeiro golpe n\xC3\xA3o acertou."; advice = "Confira a dist\xC3\xA2ncia e a guarda."; }
+						else if (g.flash_reason == R::NoHit) { lead = "! O passo " + n + " n\xC3\xA3o acertou."; advice = "Defendeu ou errou."; }
+						else if (g.flash_reason == R::Broke) { lead = "! O combo caiu no passo " + n + "."; advice = "Confira o tempo desse comando."; }
+						else if (g.flash_reason == R::Restarted) { lead = "! Recome\xC3\xA7ou no meio."; advice = "Tinha parado no passo " + n + "."; }
+						else { lead = "! Parou no passo " + n + "."; }
+					} else if (g.memory && g.tracker.current() == 0) {
+						lead = "Mem\xC3\xB3ria";
+						text = "Leia o combo. Ele some quando voc\xC3\xAA come\xC3\xA7" "ar.";
+					} else {
+						lead = "Agora";
+						// O texto do guia para o passo, quando ele tem; senão, a instrução e o comando
+						if (!co->steps.empty() && co->variations.empty() && co->steps.size() == nsteps && !co->steps[cur].text.empty())
+							text = co->steps[cur].text;
+						else
+							for (const Chip &c : *chips)
+								if (c.step && c.index == static_cast<int>(cur)) {
+									text = c.instruction;
+									cmd = std::make_shared<std::vector<Piece>>(flat_pieces(resolved.tokens, c.first, c.last, body_font * 1.25f, g.mirrored));
+									break;
+								}
+					}
+				} else if (!g.track) {
+					// marcação desligada: sem linha de situação
+				} else if (g.mapping.entries.empty()) {
+					lead = "Bot\xC3\xB5" "es";
+					text = "Aperte " + key_label(kofc::Action::Calibrate) + " para configurar e marcar os passos.";
+				}
+				if (!lead.empty() || !right1.empty()) {
+					const float bf = body_font;
+					const ImVec2 lm = measure_bold(lead.c_str(), bf), tm = measure(text.c_str(), bf), am = measure(advice.c_str(), bf);
+					const float cmd_s = bf * 1.25f, cmd_w = cmd ? pieces_width(*cmd) : 0.0f;
+					const ImVec2 r1 = measure(right1.c_str(), bf * 0.92f), r2 = measure(right2.c_str(), bf * 0.8f);
+					const float check_w = check ? bf * 1.1f : 0.0f;
+					const float left_w = check_w + lm.x + (text.empty() ? 0.0f : bf * 0.5f + tm.x) + (cmd ? bf * 0.4f + cmd_w : 0.0f) + (advice.empty() ? 0.0f : bf * 0.7f + am.x);
+					const float right_w = std::max(r1.x, r2.x);
+					Row r;
+					r.gap = gap * 0.6f;
+					r.w = left_w + (right_w > 0.0f ? s * 0.8f + right_w : 0.0f);
+					r.h = std::max({lm.y, cmd ? cmd_s * 1.12f : 0.0f, r1.y + (right2.empty() ? 0.0f : r2.y)});
+					r.draw = [=](ImDrawList *dl, float x, float y, float inner_w) {
+						const float ty = y + std::max(0.0f, (std::max(lm.y, cmd ? cmd_s * 1.12f : 0.0f) - lm.y) * 0.5f);
+						float cx = x;
+						if (check) {
+							draw_check(dl, ImVec2(cx + bf * 0.4f, ty + lm.y * 0.5f), bf * 0.8f, pal::ok);
+							cx += check_w;
+						}
+						draw_bold(dl, ImVec2(cx, ty), bf, lead_col, lead);
+						cx += lm.x;
+						if (!text.empty()) {
+							cx += bf * 0.5f;
+							draw_text(dl, ImVec2(cx, ty), bf, IM_COL32(241, 237, 242, 255), text);
+							cx += tm.x;
+						}
+						if (cmd) {
+							cx += bf * 0.4f;
+							const std::vector<Group> one{*cmd};
+							draw_pieces(dl, one, ImVec2(cx, ty + lm.y * 0.5f - cmd_s * 0.56f), cmd_s);
+							cx += cmd_w;
+						}
+						if (!advice.empty()) draw_text(dl, ImVec2(cx + bf * 0.7f, ty), bf, IM_COL32(241, 237, 242, 255), advice);
+						if (!right1.empty()) draw_text(dl, ImVec2(x + inner_w - r1.x, y), bf * 0.92f, IM_COL32(206, 204, 215, 255), right1);
+						if (!right2.empty()) draw_text(dl, ImVec2(x + inner_w - r2.x, y + r1.y), bf * 0.8f, IM_COL32(188, 186, 195, 255), right2);
+					};
+					rows.push_back(std::move(r));
+				}
+			}
+
+			if (!g.compact && !co->note.empty()) rows.push_back(text_row(co->note, body_font * 0.9f, pal::muted, max_body, gap * 0.6f));
 			if (g.show_details) {
 				float used = 0.0f;
 				for (const Row &r : rows) used += r.gap + r.h;
@@ -1481,7 +1857,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 		} else {
 			const std::string message = ch != nullptr ? "Nenhum combo nesta categoria." :
 				"Nenhum combo ainda. Abra o menu do ReShade (Home) > Add-ons > KOF Combos e adicione um.";
-			rows.push_back(text_row(message, s * 0.7f, kWhite, max_body, gap));
+			rows.push_back(text_row(message, s * 0.6f, pal::text, max_body, gap));
 		}
 
 		std::string warn;
@@ -1490,14 +1866,12 @@ void on_overlay(reshade::api::effect_runtime *rt)
 			warn = "kof-combos.txt, linha " + std::to_string(g.file.problems[0].line) + ": " + g.file.problems[0].message;
 			if (g.file.problems.size() > 1) warn += " (+" + std::to_string(g.file.problems.size() - 1) + ")";
 		}
-		if (!warn.empty()) rows.push_back(text_row(warn, small, kWarn, max_body, gap * 0.5f));
+		if (!warn.empty()) rows.push_back(text_row(warn, body_font, pal::bad, max_body, gap * 0.5f));
 		if (g.unknown_id != 0 && game_live())
-			rows.push_back(text_row(std::string("Não sei quem é o personagem ") + kofc::chara_code(g.unknown_id) +
-				" do jogo. Diga no menu: Home > Add-ons > KOF Combos > Dados da luta.", tiny, kWarn, max_body, gap * 0.5f));
+			rows.push_back(text_row(std::string("N\xC3\xA3o sei quem \xC3\xA9 o personagem ") + kofc::chara_code(g.unknown_id) +
+				" do jogo. Diga no menu: Home > Add-ons > KOF Combos > Dados da luta.", hdr, pal::bad, max_body, gap * 0.5f));
 		if (g.memory && g.mapping.entries.empty())
-			rows.push_back(text_row("Modo memória precisa dos botões configurados (" + key_label(kofc::Action::Calibrate) + ").", small, kWarn, max_body, gap * 0.5f));
-		else if (g.memory && co != nullptr && g.tracker.current() == 0)
-			rows.push_back(text_row("Modo memória: leia o combo; ele some quando você começar e volta quando terminar.", tiny, kAccent, max_body, gap * 0.5f));
+			rows.push_back(text_row("Modo mem\xC3\xB3ria precisa dos bot\xC3\xB5" "es configurados (" + key_label(kofc::Action::Calibrate) + ").", body_font, pal::bad, max_body, gap * 0.5f));
 	}
 
 	// Calibração, avisos do controle e histórico de comandos
@@ -1532,7 +1906,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	}
 
 	// Todos os atalhos (os que você configurou), para não se perder
-	if (g.visible && !memory_hidden && g.show_hint) {
+	if (g.visible && !memory_hidden && g.show_hint && !g.compact) {
 		using A = kofc::Action;
 		auto join = [](std::initializer_list<std::pair<std::string, const char *>> parts) {
 			std::string out;
@@ -2316,6 +2690,25 @@ void on_settings(reshade::api::effect_runtime *rt)
 		changed |= ImGui::SliderFloat("Posição horizontal (borda esquerda)", &g.pos_x, 0.0f, 1.0f, "%.2f", 0);
 		changed |= ImGui::SliderFloat("Posição vertical (borda de cima)", &g.pos_y, 0.0f, 1.0f, "%.2f", 0);
 		ImGui::TextDisabled("A caixa fica presa pelo canto de cima à esquerda e cresce para a direita e para baixo.");
+		changed |= ImGui::Checkbox("Caixa compacta (só o combo, os passos e a situação)", &g.compact);
+
+		// Fonte: o addon não pode trocar a fonte do ReShade sozinho (o ReShade grava a dele ao fechar),
+		// então mostra o caminho da Lato que vem no pacote para a pessoa colar em Settings > Font.
+		ImGui::Separator();
+		ImGui::TextUnformatted("Letra mais bonita (opcional)");
+		const std::wstring font = module_dir() + L"Lato-Medium.ttf";
+		if (GetFileAttributesW(font.c_str()) == INVALID_FILE_ATTRIBUTES) {
+			ImGui::TextDisabled("Coloque o arquivo Lato-Medium.ttf (vem no pacote do mod) na pasta do jogo, junto do kof_combos.addon64.");
+		} else {
+			const std::string font_utf8 = to_utf8(font);
+			ImGui::TextWrapped("A letra padrão do ReShade fica quadrada em tamanho grande. Para usar a Lato, que vem com o mod:");
+			ImGui::TextWrapped("1. Clique em \"Copiar o caminho da fonte\".");
+			ImGui::TextWrapped("2. Na aba Settings (Configurações) do ReShade, ache o campo Font, apague o que tiver nele e cole (Ctrl+V).");
+			ImGui::TextWrapped("3. Aperte Enter. A letra muda na hora, no menu e na caixa.");
+			if (ImGui::Button("Copiar o caminho da fonte", ImVec2(0, 0))) ImGui::SetClipboardText(font_utf8.c_str());
+			ImGui::SameLine(0.0f, -1.0f);
+			ImGui::TextDisabled("%s", font_utf8.c_str());
+		}
 	}
 
 	// Atalhos: trocar, limpar, voltar ao padrão
