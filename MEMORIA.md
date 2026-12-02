@@ -1,0 +1,146 @@
+# Memória do projeto KOF Combos
+
+Ponto de retomada entre conversas e depois da compactação de contexto. Leia inteiro antes de continuar. **Atualize ao terminar cada etapa.**
+
+Última atualização: 2026-12-02.
+
+## O que é
+
+Overlay de combos para o **The King of Fighters XV**, feito como **addon do ReShade 6.8.0** (C++ com Dear ImGui). Ele desenha por dentro do jogo, então funciona igual no Windows e no Linux (Proton), inclusive em tela cheia. Mostra combos com setas e botões coloridos (A vermelho, B amarelo, C verde, D azul, iguais ao guia do KOF 2002), marca os passos executados, tem editor de combos e os combos do guia `kof-xv-guia`.
+
+- Repositório (público): https://github.com/GamosiDEV/kofxv-combo-overlay-mod, branch `main`.
+- Versão publicada: **v0.1.0** (release com `KOF-Combos-v0.1.0.zip`). Ela **não** tem a leitura da memória do jogo.
+- Pasta local: `/home/gabriel-dbs/Gabriel de Moura/Projects/FGTAICA/overlay-kofxv`.
+- Projetos irmãos: `../FGTAICA-project` (base de conhecimento de jogos de luta, foco SF6) e os repositórios `GamosiDEV/kof2002-arcade-easy-data` (guia do KOF 2002) e `GamosiDEV/kof-xv-guia` (guia do KOF XV, origem do `kof-guia.txt`).
+
+## Usuário e preferências
+
+- Escreve em português do Brasil e quer tudo em PT-BR: interface, textos, commits e documentação.
+- Joga KOF XV no Windows, mas quer suporte ao Linux (Proton). O notebook de testes é Ubuntu com GNOME 50 em Wayland, RTX 5050, e Steam pelo **Snap**.
+- **Não inventar dados.** Combos, nomes e frame data só de fontes reais ou conferidos no jogo. Exemplos precisam estar marcados como exemplos.
+- Interface simples, para quem entende pouco de computador e de mods.
+- Outros mods (ReShade, UE4SS) são baixados da página oficial de cada um, nunca empacotados junto.
+- Aprova publicar e criar releases quando pede. Antes de publicar, avisar quando algo não foi testado no jogo.
+- Testa no jogo e manda capturas (F10 no ReShade). Prefere respostas diretas.
+
+## Como compilar e testar
+
+- `scripts/build.sh` faz tudo:
+  - testes em C++ no Linux, com AddressSanitizer (`build/linux/kofc_tests`, hoje 224 verificações);
+  - testes do editor em Node (`tests/editor_test.mjs`, 89 verificações);
+  - a DLL do Windows com clang-cl e lld-link;
+  - copia o resultado para `dist/`.
+- `scripts/package.sh` monta o `dist/KOF-Combos-vX.Y.Z.zip`. A versão vem do `project(... VERSION)` no `CMakeLists.txt` e também vai para dentro da DLL, pelo `cmake/version.rc.in`.
+- `scripts/fetch_deps.sh` baixa os cabeçalhos do ReShade v6.8.0 e do ImGui 1.92.5 (commit `3912b3d9...`) em `third_party/`, que fica fora do git.
+- Compilação cruzada:
+  - toolchain em `cmake/clang-cl-xwin.cmake`;
+  - SDK da Microsoft em `~/.local/share/xwin-sdk` (baixado pelo xwin 0.10.0 em `~/.local/opt/xwin`; o usuário aceitou a licença);
+  - o formato de DLL do MSVC é obrigatório, porque a API do ReShade usa vtables C++ (por isso o mingw foi descartado);
+  - as ferramentas do LLVM têm sufixo `-21`.
+- Os testes compartilhados de notação ficam em `tests/notation_cases.tsv`: o mesmo arquivo para o C++ e para o JavaScript.
+- Para testar o HTML no navegador há um Playwright em cache: `~/.npm/_npx/9b9809298fe40d2c/node_modules/playwright-core`, com o Chromium em `~/.cache/ms-playwright/chromium-1254/chrome-linux64/chrome`. Precisa passar `executablePath`, porque as revisões não batem.
+
+## Jogo instalado (teste)
+
+- Pasta: `~/snap/steam/common/.local/share/Steam/steamapps/common/THE KING OF FIGHTERS XV/KOFXV/Binaries/Win64`, onde fica o `KOFXV-Win64-Shipping.exe` (90 MB, versão **2.52.0**, DirectX 11, appid 1498570, Proton Experimental).
+- Arquivos do mod ali: `dxgi.dll` (é o `ReShade64.dll` 6.8.0 com add-ons), `ReShade.ini`, `kof_combos.addon64`, `kof-combos.txt` e `kof-guia.txt`.
+- Opção de inicialização normal: `WINEDLLOVERRIDES="dxgi=n,b" %command%`. Durante a pesquisa foi `PROTON_LOG=1 WINEDLLOVERRIDES="dwmapi=n,b;dxgi=n,b" %command%`, e o usuário precisa voltar para a normal.
+- No `ReShade.ini`: tecla de captura **F10** (`KeyScreenshot=121,0,0,0`, porque o GNOME pega o Print Screen) e `SaveOverlayShot=1`. As capturas `... Overlay.png` (só com o menu do ReShade aberto) mostram o overlay. O `ReShade.log` registra o carregamento do addon.
+- Não sobrescrever o addon com o jogo aberto. Para saber se está aberto: `ps -eo comm | grep -qi "[k]ofxv"` (o `pgrep -f` acha o próprio shell).
+- O UE4SS foi **removido** depois da pesquisa. A cópia dos logs e do despejo está em `research/local-ue4ss-20261202/`, fora do git.
+
+## Arquitetura do código (`src/`)
+
+| Arquivo | O que faz |
+|---|---|
+| `notation.*` | Quebra a notação em tokens: numérica (`236A`), SuperCombo (`qcf + A`) e escrita da Dream Cancel (`jC`, `clD`, `farB`, `j.X`, `[P]`, `*5`, `or`, `Quick Max`...). Também tem o teclado clicável (`append_piece`, `remove_last_piece`). |
+| `combofile.*` | Lê o `kof-combos.txt`: `[Personagem]`, `Nome: notação \| nota` e linhas `@chave: valor` (barras, posição, dano, tipo, grupo, passo, dica, nota, variação/opção com `$1`, `$2`). Edição: `add_combo`, `replace_combo` e `remove_combo`, que leva junto as linhas `@`. Aceita UTF-8 e CP1252. |
+| `library.*` | Junta os seus combos com os do guia por personagem (sem diferenciar maiúsculas). Monta as categorias de barras ("Sem barra", "½ barra", "1 barra"..., "Inícios", "Finais", "Custo não informado") e o "como executar" automático (`how_to_steps`). |
+| `inputs.*` | Histórico de comandos e mapeamento de botões. Formato no `.ini`: `65548:1 65549:2`, separado por espaço. |
+| `tracker.*` | Marcação dos passos: `build_steps` (combo → passos) e `ComboTracker` (folgas aproximadas em `TrackerTiming`). |
+| `hotkeys.*` | 14 ações com atalho configurável (`Key...` no `.ini`, formato "vk ctrl shift alt"). |
+| `gamestate.*` | Leitura da luta direto da memória (veja "Pesquisa"). Windows apenas. |
+| `addon.cpp` | O addon: desenho em linhas (`Row`, `draw_rows`), a caixa presa pelo canto superior esquerdo (`PanelLeft`/`PanelTop`), o menu na aba Add-ons, o editor dentro do jogo, a calibração dos botões (Shift+F9), o modo memória, os atalhos e o diagnóstico `GameDiagnostics=1`. |
+
+Fora do `src/`:
+- `tools/editor-de-combos.html`: editor offline (um a um ou vários de uma vez). O leitor dele, em `<script id="kofc-core">`, é um port do C++ e precisa ficar igual.
+- `tools/importar-guia.mjs`: gera `combos/kof-guia.txt` rodando a lógica do próprio `kof-xv-guia` no Chromium. São 61 lutadores e 5.381 combos. Nunca editar o arquivo gerado à mão.
+- `docs/como-instalar.html`: guia de instalação para leigos, que vai no zip como "COMO INSTALAR.html". Também há `docs/LEIA-ME.txt` e `docs/compilar.md`.
+
+## Atalhos padrão
+
+| Tecla | Ação |
+|---|---|
+| F5 | mostrar / esconder |
+| Shift+F5 | modo memória |
+| F6 / F7 | combo |
+| Ctrl+F6 / F7 | categoria de barras |
+| Shift+F6 / F7 | personagem |
+| F3 / Shift+F3 | opção de início |
+| F4 | como executar |
+| F8 | lado |
+| F9 | histórico de comandos |
+| Shift+F9 | configurar botões |
+| Home | menu do ReShade |
+
+O mapeamento de teclado do usuário é U, J, I, K para A, B, C, D, e Espaço, S, A, D para as direções.
+
+## Pesquisa: dados da luta (concluída, veja `research/NOTAS.md`)
+
+Executável 2.52.0: `TimeDateStamp` 0x6a7dc969, `SizeOfImage` 0x58f4000, base 0x140000000. Unreal Engine 4.26; a lógica de luta da SNK fica fora dos objetos da Unreal.
+
+- Gerente da luta = `*(base + 0x51997d0)`. Fica nulo fora da luta.
+- Personagem[i] = `*(gerente + 0x18 + 8*i)`, com i = 0 (P1) ou 1 (P2).
+- Número interno = `*(int32*)(personagem + 0x148)`. A conversão para `ECharacterID` imita o switch da função 0x140fe3960 (índices em base+0xfe3b88, saltos em base+0xfe3a84; os alvos são `mov al, N; ret`). Isso já está em `gamestate.cpp`.
+- Posição X = `*(float*)(personagem + 0xa0)`. A Unreal multiplica por 10. Quem tiver o X menor está à esquerda.
+- Hits dados pelo jogador i = `*(int32*)(*(personagem + 0x90) + 0x7ac)`. Antes de ler, confere que vtable[0x13c0] == base+0x10adde0 e vtable[0xc20] == base+0xe65cd0; a vtable dos personagens é base+0x3dd7170. Visível no jogo quando hits > 1.
+- **Conferido no jogo:**
+  - personagens Shun'ei (interno 39 → SHU=2), Isla (61 → ISR=5), Terry (6 → TRY=28) e Leona (9 → LEO=25);
+  - pelo UE4SS: MTK = Meitenkun, HDR = Heidern, BEN = Benimaru, DLR = Dolores;
+  - a posição;
+  - os hits, iguais ao contador do jogo até o combo de 5.
+- `ECharacterID` (0..67):
+
+  ```
+  NONE, BEN, SHU, MTK, HDR, ISR, DLR, KYO, IOR, CZR, KKR, ASH, ERZ, CLN, KLA,
+  AGL, YSR, SRM, CRS, KDS, MXI, WHP, RMN, KOD, ANT, LEO, RLF, CLK, TRY, ADY,
+  JOE, RYO, RBT, KNG, YRI, MAI, ATN, LUO, MRY, VNS, MBS, LBS, CMM,
+  D01..D12, D15, D15_BOSS, D13, D14, D16..D20, D21, D21_BOSS, D22, D23
+  ```
+
+  Os nomes dos DLCs **não foram confirmados**: `GetCharaNameString` devolve vazio no jogo final.
+- Funções da Unreal úteis, se um dia voltar ao UE4SS: `UBattleHudValueGetter` (GetCombo, GetCharacterID, IsDuringCombo, GetGuard, GetGaugeHP...) e `AGameModeBattle::GetPlayerActorLocation`. Em Lua, um parâmetro de saída é uma tabela vazia, e depois da chamada ela tem um campo com o nome do parâmetro.
+- Ainda em aberto: como saber pela memória que o golpe foi defendido (pelo UE4SS, a guarda cai), e se contra-ataque, punição e quebra de guarda funcionam.
+
+## Tarefa em andamento: integrar os dados da luta no overlay
+
+O usuário aprovou ("Sim, integra"). Plano:
+
+1. **Personagem automático:** tabela código → nome do guia, num módulo portátil novo (por exemplo `src/characters.*`, com testes).
+   - Entram direto os oito conferidos: SHU → "Shun’ei" (com apóstrofo curvo), MTK → Meitenkun, BEN → "Benimaru Nikaido", HDR → Heidern, ISR → Isla, DLR → Dolores, TRY → "Terry Bogard", LEO → "Leona Heidern".
+   - Códigos de abreviação óbvia (KYO, IOR, ADY, JOE, RYO, RBT, YRI, MAI, ATN, KNG, RLF, CLK, ANT, VNS, LUO, WHP, MXI, RMN, YSR, SRM, CRS, KLA, ASH, CZR, KDS = K’...) podem entrar, avisando o usuário de que não foram conferidos.
+   - Os ambíguos (CLN, KKR, ERZ, KOD, AGL, MRY, MBS, LBS, CMM e D01–D23) o overlay pergunta uma vez quando aparecerem e lembra, numa chave como `CharacterMap=D07=Nome;...` no `.ini`. Também deve dar para corrigir qualquer associação pelo menu.
+   - Os nomes do guia estão nos cabeçalhos `[...]` do `combos/kof-guia.txt` (61 lutadores).
+   - Trocar o personagem da caixa só quando o personagem detectado mudar, mantendo a categoria.
+2. **Passo verde só quando o golpe acerta** (`tracker.*`, com testes). O `update` recebe os hits do jogo, ou -1 quando o valor não é conhecido.
+   - Passo apertado certo e ainda sem acerto: "apertado".
+   - Os hits subiram depois do botão: "confirmado" (verde).
+   - Sem acerto em cerca de 1 s: falha "não acertou (defendeu ou errou)".
+   - Os hits voltaram a 0 no meio do combo: "o combo caiu".
+   - Sem dados do jogo, o comportamento continua o de hoje.
+3. **Lado automático:** espelhado = X do jogador "eu" > X do adversário, com uma folga de cerca de 1 unidade para não piscar.
+   - Opção "Eu sou o jogador 1 / 2" (padrão 1).
+   - O F8 vira ajuste manual e desliga o automático. O automático volta a ser ligado pelo menu.
+4. **Menu:** seção "Dados da luta", com:
+   - a situação (versão do jogo conferida, dentro ou fora da luta);
+   - as opções automáticas;
+   - o personagem detectado e a correção da associação.
+5. **Fechar a etapa:** compilar, instalar no jogo, pedir um teste ao usuário, atualizar o README e este arquivo, fazer o commit e o push. Uma nova versão (v0.2.0) só sai depois do teste no jogo.
+
+## Lembretes
+
+- Commits em português, terminando com `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Fazer o push depois de cada etapa: o usuário não quer perder nada.
+- Antes de publicar, rodar `scripts/build.sh`, depois `scripts/package.sh`, depois `gh release create`. Conferir o zip baixado da página pública.
+- O `kof-combos.txt` não vai no zip: o addon cria sozinho, e assim uma atualização não apaga os combos de ninguém.
+- Os testes do C++ e do JS precisam continuar iguais nos casos compartilhados.
+- `research/local-*` fica fora do git (`.gitignore`).
