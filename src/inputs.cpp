@@ -67,7 +67,7 @@ std::string ButtonMapping::to_string() const
 {
 	std::string s;
 	for (const Entry &e : entries) {
-		if (!s.empty()) s += ',';
+		if (!s.empty()) s += ' ';
 		s += std::to_string(e.input) + ':' + std::to_string(e.buttons);
 	}
 	return s;
@@ -78,7 +78,7 @@ ButtonMapping ButtonMapping::from_string(const std::string &text)
 	ButtonMapping m;
 	size_t pos = 0;
 	while (pos < text.size()) {
-		size_t end = text.find(',', pos);
+		size_t end = text.find_first_of(", ", pos);
 		if (end == std::string::npos) end = text.size();
 		const std::string item = text.substr(pos, end - pos);
 		const size_t colon = item.find(':');
@@ -96,21 +96,21 @@ ButtonMapping ButtonMapping::from_string(const std::string &text)
 
 std::string KeyboardDirections::to_string() const
 {
-	return std::to_string(up) + ',' + std::to_string(down) + ',' + std::to_string(left) + ',' + std::to_string(right);
+	return std::to_string(up) + ' ' + std::to_string(down) + ' ' + std::to_string(left) + ' ' + std::to_string(right);
 }
 
 KeyboardDirections KeyboardDirections::from_string(const std::string &text)
 {
 	KeyboardDirections d;
 	uint32_t *fields[4] = {&d.up, &d.down, &d.left, &d.right};
-	size_t pos = 0;
+	size_t pos = text.find_first_not_of(", ");
 	for (uint32_t *f : fields) {
-		if (pos > text.size()) break;
-		size_t end = text.find(',', pos);
+		if (pos == std::string::npos || pos > text.size()) break;
+		size_t end = text.find_first_of(", ", pos);
 		if (end == std::string::npos) end = text.size();
 		const unsigned long v = std::strtoul(text.substr(pos, end - pos).c_str(), nullptr, 10);
 		*f = v < 255 ? static_cast<uint32_t>(v) : 0;
-		pos = end + 1;
+		pos = end == text.size() ? std::string::npos : text.find_first_not_of(", ", end);
 	}
 	return d;
 }

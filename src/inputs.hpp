@@ -43,7 +43,7 @@ struct ButtonMapping {
 	// Entradas ligadas exatamente a esses botões.
 	std::vector<uint32_t> inputs_for(uint8_t buttons) const;
 
-	// Para o ReShade.ini: "65548:1,65549:2"
+	// Para o ReShade.ini: "65548:1 65549:2" (espaço: o ReShade usa vírgula para listas). A leitura aceita os dois.
 	std::string to_string() const;
 	static ButtonMapping from_string(const std::string &text);
 };

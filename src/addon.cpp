@@ -61,7 +61,8 @@ struct State {
 	float pos_y = 0.70f;
 
 	// Controle e histórico de comandos
-	bool show_history = true;
+	bool show_history = false; // o histórico aparece sozinho ao configurar os botões; F9 liga quando quiser
+	bool show_hint = true;     // dica curta no rodapé: Shift+F9 / F9
 	kofc::ButtonMapping mapping;
 	kofc::KeyboardDirections kbd;
 	kofc::InputHistory history;
@@ -131,7 +132,8 @@ void save_config()
 		reshade::set_config_value(nullptr, kSection, "Character", c->name.c_str());
 		reshade::set_config_value(nullptr, kSection, "Combo", g.combo);
 	}
-	reshade::set_config_value(nullptr, kSection, "ShowHistory", g.show_history);
+	reshade::set_config_value(nullptr, kSection, "ShowInputHistory", g.show_history);
+	reshade::set_config_value(nullptr, kSection, "ShowShortcutHint", g.show_hint);
 	reshade::set_config_value(nullptr, kSection, "Buttons", g.mapping.to_string().c_str());
 	reshade::set_config_value(nullptr, kSection, "KeyboardDirections", g.kbd.to_string().c_str());
 }
@@ -148,12 +150,23 @@ void load_config()
 	size_t size = sizeof(name);
 	if (reshade::get_config_value(nullptr, kSection, "Character", name, &size)) g.wanted_character = name;
 	reshade::get_config_value(nullptr, kSection, "Combo", g.wanted_combo);
-	reshade::get_config_value(nullptr, kSection, "ShowHistory", g.show_history);
-	char text[512] = {};
-	size = sizeof(text);
-	if (reshade::get_config_value(nullptr, kSection, "Buttons", text, &size)) g.mapping = kofc::ButtonMapping::from_string(text);
-	size = sizeof(text);
-	if (reshade::get_config_value(nullptr, kSection, "KeyboardDirections", text, &size)) g.kbd = kofc::KeyboardDirections::from_string(text);
+	// Valores com vírgula viram lista no ReShade.ini e voltam com os itens separados por '\0':
+	// junta de novo com vírgula (assim a configuração gravada no formato antigo continua valendo).
+	auto read_text = [](const char *key, std::string &out) {
+		char text[512] = {};
+		size_t n = sizeof(text);
+		if (!reshade::get_config_value(nullptr, kSection, key, text, &n)) return false;
+		n = std::min(n, sizeof(text));
+		out.assign(text, n);
+		while (!out.empty() && out.back() == '\0') out.pop_back();
+		std::replace(out.begin(), out.end(), '\0', ',');
+		return true;
+	};
+	reshade::get_config_value(nullptr, kSection, "ShowInputHistory", g.show_history);
+	reshade::get_config_value(nullptr, kSection, "ShowShortcutHint", g.show_hint);
+	std::string text;
+	if (read_text("Buttons", text)) g.mapping = kofc::ButtonMapping::from_string(text);
+	if (read_text("KeyboardDirections", text)) g.kbd = kofc::KeyboardDirections::from_string(text);
 	g.scale = std::clamp(g.scale, 0.4f, 3.0f);
 	g.opacity = std::clamp(g.opacity, 0.0f, 1.0f);
 	g.pos_x = std::clamp(g.pos_x, 0.0f, 1.0f);
@@ -391,10 +404,6 @@ void start_calibration(std::vector<int> steps, uint8_t shortcut = 0)
 	cal.active = true;
 	cal.steps = std::move(steps);
 	cal.shortcut = shortcut;
-	if (!g.show_history) {
-		g.show_history = true; // para ver o resultado na hora
-		save_config();
-	}
 }
 
 void finish_calibration(const std::string &message, bool ok)
@@ -402,7 +411,7 @@ void finish_calibration(const std::string &message, bool ok)
 	cal.active = false;
 	cal.done_message = message;
 	cal.done_ok = ok;
-	cal.done_until = GetTickCount64() + 9000;
+	cal.done_until = GetTickCount64() + 15000; // histórico fica na tela para conferir, depois sai
 	save_config();
 }
 
@@ -777,8 +786,9 @@ void on_overlay(reshade::api::effect_runtime *rt)
 
 	// Controle e teclado: um retrato por quadro, como o jogo lê.
 	const bool focused = game_has_focus();
+	const bool checking = !cal.done_message.empty() && cal.done_ok && GetTickCount64() < cal.done_until; // conferindo depois de configurar
 	RawInput raw;
-	if (focused && (g.show_history || cal.active)) {
+	if (focused && (g.show_history || cal.active || checking)) {
 		raw = read_raw(rt, cal.active);
 		update_calibration(rt, raw);
 		g.history.push(kofc::numpad_from_axes(raw.x, raw.y), g.mapping.buttons_for(raw.pressed), now_ms());
@@ -801,24 +811,28 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	// Parte de baixo: calibração, aviso e histórico de comandos
 	std::string in_title, in_line;
 	ImU32 in_title_col = kAccent, in_line_col = kMuted;
+	float in_line_font = small;
 	if (cal.active) {
 		in_title = calibration_prompt();
 		in_line = "Esc cancela. Dica: faça isto na tela de configuração de botões do jogo, que mostra qual botão é qual.";
 	} else if (show_done) {
 		in_title = cal.done_message;
 		in_title_col = cal.done_ok ? IM_COL32(83, 208, 140, 255) : kWarn;
-	} else if (g.show_history && g.mapping.entries.empty()) {
-		in_line = "Botões não configurados: aperte Shift+F9 com o controle na mão.";
-		in_line_col = kWarn;
 	} else if (g.show_history && xpad.tried_load && !xpad.get_state) {
 		in_line = "Não consegui carregar o XInput: só o teclado funciona.";
 		in_line_col = kWarn;
 	} else if (g.show_history && xpad.index < 0 && !g.kbd.configured()) {
 		in_line = "Nenhum controle encontrado (XInput). No teclado, configure as direções no menu (Home > Add-ons).";
 		in_line_col = kWarn;
+	} else if (g.mapping.entries.empty()) {
+		in_line = "Botões não configurados: aperte Shift+F9 para configurar.";
+		in_line_col = kWarn;
+	} else if (g.show_hint) {
+		in_line = "Shift+F9 reconfigura os botões  \xC2\xB7  F9 mostra os comandos";
+		in_line_font = s * 0.45f;
 	}
 	const ImVec2 in_title_sz = in_title.empty() ? ImVec2(0, 0) : measure_wrapped(in_title.c_str(), s * 0.7f, max_body);
-	const ImVec2 in_line_sz = in_line.empty() ? ImVec2(0, 0) : measure_wrapped(in_line.c_str(), small, max_body);
+	const ImVec2 in_line_sz = in_line.empty() ? ImVec2(0, 0) : measure_wrapped(in_line.c_str(), in_line_font, max_body);
 	float hist_w = 0.0f;
 	std::vector<HistoryCell> cells;
 	if (show_inputs) cells = layout_history(s, max_body, hist_w);
@@ -840,7 +854,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 		float y = pos.y + pad;
 		const float x = pos.x + pad;
 		if (!in_title.empty()) { draw_text(dl, ImVec2(x, y), s * 0.7f, in_title_col, in_title, max_body); y += in_title_sz.y + gap * 0.5f; }
-		if (!in_line.empty()) { draw_text(dl, ImVec2(x, y), small, in_line_col, in_line, max_body); y += in_line_sz.y + gap * 0.5f; }
+		if (!in_line.empty()) { draw_text(dl, ImVec2(x, y), in_line_font, in_line_col, in_line, max_body); y += in_line_sz.y + gap * 0.5f; }
 		draw_history(dl, cells, ImVec2(x, y), s);
 		return;
 	}
@@ -933,7 +947,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 		dl->AddLine(ImVec2(x, y), ImVec2(x + inner_w, y), IM_COL32(255, 255, 255, 40), 1.0f);
 		y += gap * 0.75f;
 		if (!in_title.empty()) { draw_text(dl, ImVec2(x, y), s * 0.7f, in_title_col, in_title, max_body); y += in_title_sz.y + gap * 0.5f; }
-		if (!in_line.empty()) { draw_text(dl, ImVec2(x, y), small, in_line_col, in_line, max_body); y += in_line_sz.y + gap * 0.5f; }
+		if (!in_line.empty()) { draw_text(dl, ImVec2(x, y), in_line_font, in_line_col, in_line, max_body); y += in_line_sz.y + gap * 0.5f; }
 		draw_history(dl, cells, ImVec2(x, y), s);
 	}
 }
@@ -1347,6 +1361,7 @@ void draw_controls_settings(reshade::api::effect_runtime *rt)
 	}
 
 	if (ImGui::Checkbox("Mostrar histórico de comandos (F9)", &g.show_history)) save_config();
+	if (ImGui::Checkbox("Mostrar a dica dos atalhos (Shift+F9 / F9) embaixo do combo", &g.show_hint)) save_config();
 
 	ImGui::Spacing();
 	if (cal.active) {

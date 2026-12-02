@@ -109,7 +109,9 @@ Se o arquivo tiver uma linha que o overlay não entende, ele avisa na tela com o
 
 ## Histórico de comandos e configuração dos botões
 
-Embaixo do combo, o overlay mostra o que você está apertando: a direção, os botões do jogo (A B C D) e quantos quadros cada um durou. O mais novo fica à direita. Um botão apagado quer dizer que ele continuou seguro desde antes. **F9** mostra ou esconde.
+O overlay pode mostrar embaixo do combo o que você está apertando: a direção, os botões do jogo (A B C D) e quantos quadros cada um durou. O mais novo fica à direita. Um botão apagado quer dizer que ele continuou seguro desde antes.
+
+O histórico aparece sozinho durante a configuração dos botões e fica mais 15 segundos para você conferir. Depois sai da tela. **F9** mostra ou esconde quando você quiser. No lugar dele fica só uma dica discreta: "Shift+F9 reconfigura os botões · F9 mostra os comandos". Ela pode ser desligada no menu.
 
 Para o overlay saber qual botão do seu controle é o A, o B, o C e o D, ele precisa de uma calibração. O KOF XV deixa trocar os botões e guarda isso num save criptografado, então o overlay não consegue ler a configuração do jogo.
 
@@ -123,7 +125,7 @@ Mais detalhes:
 - **Atalhos:** botões que apertam vários de uma vez, como C+D, ficam no menu.
 - **Ajustar depois:** dá para trocar um botão só a qualquer momento ("Trocar").
 - **Onde fica salvo:** no `ReShade.ini`.
-- **Instalação nova:** o histórico avisa "botões não configurados".
+- **Instalação nova:** o rodapé do painel avisa "botões não configurados: aperte Shift+F9".
 
 **Limites:**
 - O overlay lê o que você aperta, não o que acontece no jogo. Ele não sabe se o golpe saiu ou acertou.

@@ -207,15 +207,18 @@ static void test_inputs()
 	const ButtonMapping back = ButtonMapping::from_string(m.to_string());
 	EXPECT_EQ(back.to_string(), m.to_string());
 	EXPECT_EQ(ButtonMapping::from_string("lixo,12:99,:3,65548:2").to_string(), "65548:2");
+	// Formato antigo, como o ReShade devolveu (vírgulas dobradas viram itens vazios)
+	EXPECT_EQ(ButtonMapping::from_string("85:1,,73:2,,74:4,,75:8").to_string(), "85:1 73:2 74:4 75:8");
 	m.clear_buttons(kBtnB);
 	EXPECT_EQ(std::to_string(m.inputs_for(kBtnB).size()), "0");
 
 	KeyboardDirections k;
 	EXPECT_EQ(std::to_string(k.configured()), "0");
 	k.up = 87; k.down = 83; k.left = 65; k.right = 68;
-	EXPECT_EQ(KeyboardDirections::from_string(k.to_string()).to_string(), "87,83,65,68");
+	EXPECT_EQ(KeyboardDirections::from_string(k.to_string()).to_string(), "87 83 65 68");
+	EXPECT_EQ(KeyboardDirections::from_string("32,,83,,65,,68").to_string(), "32 83 65 68");
 	EXPECT_EQ(std::to_string(KeyboardDirections::from_string("87,83,65,68").configured()), "1");
-	EXPECT_EQ(KeyboardDirections::from_string("").to_string(), "0,0,0,0");
+	EXPECT_EQ(KeyboardDirections::from_string("").to_string(), "0 0 0 0");
 
 	// 2 (3 quadros) -> 3 -> 6+A: três linhas; o A só conta como "apertado" na linha em que começou
 	InputHistory h;
