@@ -177,7 +177,7 @@ void ComboTracker::reset(std::vector<Step> steps)
 	dirs_.clear();
 	presses_.clear();
 	prev_held_ = 0;
-	last_match_ = -1e18;
+	last_match_ = last_progress_ = unclaimed_hit_ = -1e18;
 	last_hits_ = -1;
 	reset_counts();
 }
@@ -244,9 +244,11 @@ ComboTracker::Event ComboTracker::update(char dir, uint8_t held, double now, int
 		finishing_ = false;
 	} else if (current_ > 0) {
 		if (before >= 0 && hits > before) {
+			// Sem golpe esperando: pode ser um golpe que o jogo soltou e eu ainda não reconheci.
+			if (confirmed_ == current_ && !finishing_) unclaimed_hit_ = now;
 			confirmed_ = current_;
 			pending_since_ = -1.0;
-			last_match_ = now;
+			last_progress_ = now; // não mexe em last_match_: o comando do próximo golpe pode já ter começado
 			if (finishing_) return finish();
 		} else if (before > 0 && hits == 0 && confirmed_ > 0) {
 			drop(confirmed_, DropReason::Broke);
@@ -262,16 +264,21 @@ ComboTracker::Event ComboTracker::update(char dir, uint8_t held, double now, int
 	Event ev = Event::None;
 	// Parou de apertar. Com os hits do jogo, enquanto o combo está de pé (hits > 0) não conta o tempo.
 	const bool alive = hits > 0 && confirmed_ == current_;
-	if (current_ > 0 && !alive && now - last_match_ > timing.drop_ms) {
+	if (current_ > 0 && !alive && now - std::max(last_match_, last_progress_) > timing.drop_ms) {
 		drop(current_, DropReason::Stopped);
 		ev = Event::Dropped;
 	}
 
 	const Step &step = steps_[current_];
 	// Só confere quando algo novo acontece: botão apertado, ou direção mudou num passo só de direção.
-	if (!pressed && !(dir_changed && step.options.empty())) return ev;
+	// Num especial, o botão pode vir um pouco antes de completar o comando (o jogo guarda o botão).
+	bool early_button = false;
+	if (!pressed && dir_changed && !step.options.empty() && (step.motion.size() >= 2 || step.hold))
+		for (const Press &p : presses_)
+			if (p.time > last_match_ && p.time >= now - frames(timing.button_early)) early_button = true;
+	if (!pressed && !early_button && !(dir_changed && step.options.empty())) return ev;
 
-	if (matches(step, now, pressed != 0)) {
+	if (matches(step, now, pressed != 0 || early_button)) {
 		if (current_ == 0) attempts_++;
 		pressed_step(step, now);
 		if (current_ == steps_.size()) {
@@ -301,10 +308,13 @@ ComboTracker::Event ComboTracker::update(char dir, uint8_t held, double now, int
 void ComboTracker::pressed_step(const Step &step, double now)
 {
 	current_++;
-	last_match_ = now;
+	last_match_ = last_progress_ = now;
 	if (last_hits_ < 0) confirmed_ = current_;
 	else if (step_needs_hit(step)) {
-		if (pending_since_ < 0.0) pending_since_ = now;
+		if (pending_since_ < 0.0 && now - unclaimed_hit_ <= frames(timing.hit_early)) {
+			confirmed_ = current_; // o hit que acabou de chegar era deste golpe
+			unclaimed_hit_ = -1e18;
+		} else if (pending_since_ < 0.0) pending_since_ = now;
 	} else if (pending_since_ < 0.0) {
 		confirmed_ = current_; // não precisa acertar e nada antes está esperando
 	}

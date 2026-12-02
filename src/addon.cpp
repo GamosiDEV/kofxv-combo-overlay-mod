@@ -1354,6 +1354,19 @@ void on_overlay(reshade::api::effect_runtime *rt)
 				g.flash_reason = g.tracker.last_drop_reason();
 				g.flash_until = GetTickCount64() + 1200;
 			}
+			// No ReShade.log, para entender depois um resultado estranho
+			if (ev == kofc::ComboTracker::Event::Completed || ev == kofc::ComboTracker::Event::Dropped) {
+				using R = kofc::ComboTracker::DropReason;
+				const R why = g.tracker.last_drop_reason();
+				std::string line = "Marcação: " + co->name + " | ";
+				if (ev == kofc::ComboTracker::Event::Completed) line += "saiu";
+				else
+					line += "caiu no passo " + std::to_string(g.tracker.last_drop_step() + 1) + " (" +
+						(why == R::NoHit ? "não acertou" : why == R::Broke ? "hits voltaram a 0" : why == R::Restarted ? "recomeçou" : "parou") + ")";
+				line += " | hits " + (hits < 0 ? std::string("desconhecidos") : std::to_string(hits)) + " | " +
+					std::to_string(g.tracker.completions()) + " de " + std::to_string(g.tracker.attempts());
+				reshade::log::message(reshade::log::level::info, line.c_str());
+			}
 		}
 	}
 

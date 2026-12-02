@@ -450,6 +450,37 @@ static void test_tracker()
 		s.in('2', B, 2);
 		EXPECT_EQ(conf(s), "1/1");
 	}
+	{ // o hit do golpe anterior chega no meio da meia-lua do especial: o especial ainda vale
+		Sim s("2A > 214A");
+		s.hits = 0;
+		s.in('2', A, 2).in('2', 0, 2).in('1', 0, 2).in('4', 0, 1);
+		s.hits = 1;
+		s.in('4', 0, 2).in('4', A, 2);
+		s.hits = 2;
+		s.in('5', 0, 2);
+		EXPECT_EQ(s.events, "aaC");
+	}
+	{ // botão apertado um pouco antes de completar o comando (o jogo guarda o botão)
+		Sim ok("214A");
+		ok.in('2', 0, 2).in('1', A, 1).in('4', A, 2);
+		EXPECT_EQ(ok.events, "C");
+		Sim no("214A"); // botão muito antes não vale
+		no.in('2', A, 2).in('2', 0, 8).in('1', 0, 2).in('4', 0, 2);
+		EXPECT_EQ(no.events, "");
+		Sim normal("2B"); // golpe normal: apertar em pé e só depois agachar não vale
+		normal.in('5', B, 1).in('2', B, 2);
+		EXPECT_EQ(normal.events, "");
+	}
+	{ // o jogo soltou o golpe antes de eu reconhecer: o hit que chegou logo antes do botão conta para ele
+		Sim s("2B > 2A");
+		s.hits = 0;
+		s.in('2', B, 2);
+		s.hits = 1;
+		s.in('2', 0, 3);
+		s.hits = 2; // 2A saiu no jogo e acertou
+		s.in('2', 0, 3).in('2', A, 2); // e só este A foi reconhecido
+		EXPECT_EQ(s.events, "aC");
+	}
 }
 
 // Linhas "@" com as informações do combo (formato do guia)

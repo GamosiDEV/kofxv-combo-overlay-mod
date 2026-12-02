@@ -38,6 +38,8 @@ struct TrackerTiming {
 	int restart_gap = 18;      // apertar o 1º golpe de novo depois disto recomeça a tentativa
 	double drop_ms = 1500.0;   // sem avançar por este tempo = caiu
 	double hit_wait_ms = 1000.0; // com os hits do jogo: golpe apertado sem acertar por este tempo = não acertou
+	int button_early = 4; // especial: botão apertado até isto antes de completar o comando também vale
+	int hit_early = 12;   // hit que chegou sem golpe esperando, até isto antes do botão: conta para o golpe
 };
 
 class ComboTracker {
@@ -91,7 +93,9 @@ private:
 	std::deque<DirEntry> dirs_;
 	std::deque<Press> presses_;
 	uint8_t prev_held_ = 0;
-	double last_match_ = -1e18;
+	double last_match_ = -1e18;    // último passo reconhecido (comandos e botões depois dele são novos)
+	double last_progress_ = -1e18; // último passo ou acerto (para o tempo de "parou no meio")
+	double unclaimed_hit_ = -1e18; // hit que chegou sem nenhum golpe esperando
 	int attempts_ = 0, completions_ = 0, last_drop_step_ = -1;
 	size_t confirmed_ = 0;
 	int last_hits_ = -1;
