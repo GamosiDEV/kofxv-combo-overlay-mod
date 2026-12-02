@@ -1,0 +1,32 @@
+KOF Combos v0.1.0 - overlay de combos para o The King of Fighters XV
+=====================================================================
+
+O guia completo, passo a passo, está em "COMO INSTALAR.html"
+(dois cliques para abrir no navegador). Resumo:
+
+1. Baixe o ReShade "with full add-on support" no site oficial:
+   https://reshade.me   (testado com a versão 6.8.0)
+
+2. Instale o ReShade no KOF XV, escolhendo o arquivo
+   KOFXV\Binaries\Win64\KOFXV-Win64-Shipping.exe e "DirectX 10/11/12".
+   No Linux: veja a seção "Instalar no Linux" do guia.
+
+3. Copie os dois arquivos da pasta "Arquivos do mod"
+   (kof_combos.addon64 e kof-guia.txt) para a pasta
+   KOFXV\Binaries\Win64 do jogo, onde ficou o dxgi.dll.
+
+4. Abra o jogo, aperte Shift+F9 para configurar seus botões
+   e use F6/F7 para trocar o combo.
+
+Antes de jogar online, renomeie o dxgi.dll da pasta do jogo para
+dxgi.dll.off (e tire o .off para voltar a usar).
+
+A pasta "Editor de combos" tem um editor para criar seus próprios
+combos fora do jogo (abre no navegador).
+
+Os combos do guia (kof-guia.txt) vêm do projeto kof-xv-guia
+(https://github.com/GamosiDEV/kof-xv-guia), que reúne dados da
+KOF15 @ Wiki e da Dream Cancel Wiki.
+
+Projeto de fã, sem ligação com a SNK.
+https://github.com/GamosiDEV/kofxv-combo-overlay-mod

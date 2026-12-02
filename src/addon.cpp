@@ -26,12 +26,13 @@
 #include "inputs.hpp"
 #include "tracker.hpp"
 #include "library.hpp"
+#include "hotkeys.hpp"
 
 extern "C" __declspec(dllexport) const char *NAME = "KOF Combos";
 extern "C" __declspec(dllexport) const char *DESCRIPTION =
 	"Mostra na tela os combos que você escreveu em kof-combos.txt, para consultar durante o treino. "
-	"F5 mostra/esconde, F6/F7 troca o combo, Ctrl+F6/F7 a categoria de barras, Shift+F6/F7 o personagem, "
-	"F3 a opção de início, F4 mostra como executar, F8 troca o lado, F9 o histórico de comandos, Shift+F9 configura os botões.";
+	"Atalhos (configuráveis no menu): F5 mostra/esconde, Shift+F5 modo memória, F6/F7 combo, Ctrl+F6/F7 categoria de barras, "
+	"Shift+F6/F7 personagem, F3 opção de início, F4 como executar, F8 lado, F9 histórico de comandos, Shift+F9 botões.";
 
 namespace {
 
@@ -74,6 +75,15 @@ struct State {
 	std::string variation_key;
 	std::vector<int> variation_sel;
 	bool show_details = false; // F4: como executar, dica e notas
+
+	// Atalhos (configuráveis no menu)
+	kofc::Hotkey keys[kofc::kActionCount];
+	int capturing_key = -1;            // ação esperando a nova tecla no menu (-1 = nenhuma)
+	kofc::Hotkey reshade_menu_key{0x24}, reshade_shot_key{0x2C}; // teclas do próprio ReShade (lidas do ReShade.ini)
+
+	// Modo memória: a caixa some enquanto você executa o combo e volta quando termina (certo ou errado)
+	bool memory = false;
+	int memory_after = 1; // some depois de quantos golpes do combo
 
 	bool config_loaded = false;
 	bool visible = true;
@@ -232,6 +242,10 @@ void save_config()
 		if (const kofc::Combo *co = current_combo()) reshade::set_config_value(nullptr, kSection, "ComboName", co->name.c_str());
 	}
 	reshade::set_config_value(nullptr, kSection, "UseGuide", g.use_guide);
+	reshade::set_config_value(nullptr, kSection, "MemoryMode", g.memory);
+	reshade::set_config_value(nullptr, kSection, "MemoryHideAfter", g.memory_after);
+	for (int a = 0; a < kofc::kActionCount; ++a)
+		reshade::set_config_value(nullptr, kSection, kofc::action_info(static_cast<kofc::Action>(a)).config_key, kofc::hotkey_to_config(g.keys[a]).c_str());
 	reshade::set_config_value(nullptr, kSection, "ShowDetails", g.show_details);
 	reshade::set_config_value(nullptr, kSection, "ShowInputHistory", g.show_history);
 	reshade::set_config_value(nullptr, kSection, "ShowShortcutHint", g.show_hint);
@@ -253,6 +267,9 @@ void load_config()
 	if (reshade::get_config_value(nullptr, kSection, "Character", name, &size)) g.wanted_character = name;
 	reshade::get_config_value(nullptr, kSection, "Combo", g.wanted_combo);
 	reshade::get_config_value(nullptr, kSection, "UseGuide", g.use_guide);
+	reshade::get_config_value(nullptr, kSection, "MemoryMode", g.memory);
+	reshade::get_config_value(nullptr, kSection, "MemoryHideAfter", g.memory_after);
+	g.memory_after = std::clamp(g.memory_after, 1, 3);
 	reshade::get_config_value(nullptr, kSection, "ShowDetails", g.show_details);
 	// Valores com vírgula viram lista no ReShade.ini e voltam com os itens separados por '\0':
 	// junta de novo com vírgula (assim a configuração gravada no formato antigo continua valendo).
@@ -270,6 +287,22 @@ void load_config()
 	reshade::get_config_value(nullptr, kSection, "ShowShortcutHint", g.show_hint);
 	reshade::get_config_value(nullptr, kSection, "TrackSteps", g.track);
 	std::string text;
+	for (int a = 0; a < kofc::kActionCount; ++a) {
+		const kofc::ActionInfo &info = kofc::action_info(static_cast<kofc::Action>(a));
+		g.keys[a] = info.def;
+		if (read_text(info.config_key, text)) kofc::hotkey_from_config(text, g.keys[a]);
+	}
+	// Teclas do próprio ReShade (menu e captura de tela), para avisar se um atalho bater com elas
+	auto read_reshade_key = [](const char *key, kofc::Hotkey &out) {
+		char buf[64] = {};
+		size_t n = sizeof(buf);
+		if (!reshade::get_config_value(nullptr, "INPUT", key, buf, &n)) return;
+		std::string t(buf, std::min(n, sizeof(buf)));
+		std::replace(t.begin(), t.end(), '\0', ',');
+		kofc::hotkey_from_config(t, out);
+	};
+	read_reshade_key("KeyOverlay", g.reshade_menu_key);
+	read_reshade_key("KeyScreenshot", g.reshade_shot_key);
 	if (read_text("Category", text)) g.wanted_category = text;
 	if (read_text("ComboName", text)) g.wanted_combo_name = text;
 	if (read_text("Buttons", text)) g.mapping = kofc::ButtonMapping::from_string(text);
@@ -646,21 +679,77 @@ void step_variation(int which)
 	}
 }
 
+std::string key_name(uint32_t vk)
+{
+	if (vk >= 0x70 && vk <= 0x87) return "F" + std::to_string(vk - 0x70 + 1);
+	UINT scan = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC_EX);
+	LONG lparam = static_cast<LONG>((scan & 0xFF) << 16);
+	if ((scan & 0xFF00) == 0xE000) lparam |= 1 << 24;
+	wchar_t name[64] = {};
+	if (scan != 0 && GetKeyNameTextW(lparam, name, 64) > 0) return to_utf8(name);
+	return "tecla " + std::to_string(vk);
+}
+
+std::string key_label(kofc::Action a) { const kofc::Hotkey &k = g.keys[static_cast<int>(a)]; return k.empty() ? std::string() : kofc::hotkey_label(k, key_name(k.vk)); }
+
+// "Ctrl+F6/F7" quando os dois usam os mesmos modificadores; senão "Ctrl+F6/Alt+F7"
+std::string pair_label(kofc::Action a, kofc::Action b)
+{
+	const kofc::Hotkey &x = g.keys[static_cast<int>(a)], &y = g.keys[static_cast<int>(b)];
+	if (x.empty() && y.empty()) return std::string();
+	if (x.empty() || y.empty()) return x.empty() ? key_label(b) : key_label(a);
+	if (x.ctrl == y.ctrl && x.shift == y.shift && x.alt == y.alt) return key_label(a) + "/" + key_name(y.vk);
+	return key_label(a) + "/" + key_label(b);
+}
+
+bool hotkey_pressed(reshade::api::effect_runtime *rt, kofc::Action a)
+{
+	const kofc::Hotkey &k = g.keys[static_cast<int>(a)];
+	return !k.empty() && rt->is_key_pressed(k.vk) && rt->is_key_down(VK_CONTROL) == k.ctrl && rt->is_key_down(VK_SHIFT) == k.shift &&
+		rt->is_key_down(VK_MENU) == k.alt;
+}
+
+// Menu: esperando a nova tecla de um atalho
+void update_key_capture(reshade::api::effect_runtime *rt)
+{
+	if (g.capturing_key < 0) return;
+	if (rt->is_key_pressed(VK_ESCAPE)) {
+		g.capturing_key = -1;
+		return;
+	}
+	for (uint32_t vk = 0x07; vk <= 0xFE; ++vk) {
+		if (vk == VK_ESCAPE || kofc::is_modifier_or_mouse(vk) || !rt->is_key_pressed(vk)) continue;
+		kofc::Hotkey k;
+		k.vk = vk;
+		k.ctrl = rt->is_key_down(VK_CONTROL);
+		k.shift = rt->is_key_down(VK_SHIFT);
+		k.alt = rt->is_key_down(VK_MENU);
+		g.keys[g.capturing_key] = k;
+		g.capturing_key = -1;
+		save_config();
+		return;
+	}
+}
+
 void handle_keys(reshade::api::effect_runtime *rt)
 {
-	const bool shift = rt->is_key_down(VK_SHIFT), ctrl = rt->is_key_down(VK_CONTROL);
+	using A = kofc::Action;
+	if (g.capturing_key >= 0) return; // a tecla apertada vai virar atalho, não executa nada
 	bool changed = false;
-	if (rt->is_key_pressed(VK_F5)) { g.visible = !g.visible; changed = true; }
-	if (rt->is_key_pressed(VK_F8)) { g.mirrored = !g.mirrored; changed = true; }
-	if (rt->is_key_pressed(VK_F6)) { ctrl ? step_category(-1) : shift ? step_character(-1) : step_combo(-1); changed = true; }
-	if (rt->is_key_pressed(VK_F7)) { ctrl ? step_category(+1) : shift ? step_character(+1) : step_combo(+1); changed = true; }
-	if (rt->is_key_pressed(VK_F3)) step_variation(shift ? 1 : 0);
-	if (rt->is_key_pressed(VK_F4)) { g.show_details = !g.show_details; changed = true; }
-	if (rt->is_key_pressed(VK_F9)) {
-		if (shift) start_calibration({0, 1, 2, 3});
-		else g.show_history = !g.show_history;
-		changed = true;
-	}
+	if (hotkey_pressed(rt, A::ToggleVisible)) { g.visible = !g.visible; changed = true; }
+	if (hotkey_pressed(rt, A::ToggleMemory)) { g.memory = !g.memory; changed = true; }
+	if (hotkey_pressed(rt, A::Mirror)) { g.mirrored = !g.mirrored; changed = true; }
+	if (hotkey_pressed(rt, A::PrevCombo)) { step_combo(-1); changed = true; }
+	if (hotkey_pressed(rt, A::NextCombo)) { step_combo(+1); changed = true; }
+	if (hotkey_pressed(rt, A::PrevCategory)) { step_category(-1); changed = true; }
+	if (hotkey_pressed(rt, A::NextCategory)) { step_category(+1); changed = true; }
+	if (hotkey_pressed(rt, A::PrevCharacter)) { step_character(-1); changed = true; }
+	if (hotkey_pressed(rt, A::NextCharacter)) { step_character(+1); changed = true; }
+	if (hotkey_pressed(rt, A::NextOption)) step_variation(0);
+	if (hotkey_pressed(rt, A::NextOption2)) step_variation(1);
+	if (hotkey_pressed(rt, A::ToggleDetails)) { g.show_details = !g.show_details; changed = true; }
+	if (hotkey_pressed(rt, A::ToggleHistory)) { g.show_history = !g.show_history; changed = true; }
+	if (hotkey_pressed(rt, A::Calibrate)) { start_calibration({0, 1, 2, 3}); changed = true; }
 	if (changed) save_config();
 }
 
@@ -1112,6 +1201,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 		load_config();
 	}
 	poll_file(false);
+	update_key_capture(rt);
 	handle_keys(rt);
 
 	const kofc::LibraryCharacter *ch = current_character();
@@ -1158,7 +1248,12 @@ void on_overlay(reshade::api::effect_runtime *rt)
 
 	const bool show_done = !cal.done_message.empty() && GetTickCount64() < cal.done_until;
 	const bool show_inputs = g.show_history || cal.active || show_done;
-	if (!g.visible && !show_inputs) return;
+	// Modo memória: depois dos primeiros golpes do combo a caixa some; volta quando você termina ou erra.
+	// Enquanto pisca o resultado (completou / onde parou), ela fica na tela.
+	const bool flashing = g.flash != 0 && GetTickCount64() < g.flash_until;
+	const bool memory_hidden = g.memory && tracking && !flashing && g.tracker.size() > static_cast<size_t>(g.memory_after) &&
+		g.tracker.current() >= static_cast<size_t>(g.memory_after);
+	if ((!g.visible || memory_hidden) && !show_inputs) return;
 
 	const ImGuiIO &io = ImGui::GetIO();
 	const float W = io.DisplaySize.x, H = io.DisplaySize.y;
@@ -1172,7 +1267,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	const float gap = s * 0.25f;
 	std::vector<Row> rows;
 
-	if (g.visible) {
+	if (g.visible && !memory_hidden) {
 		// Cabeçalho: personagem · combo                categoria · n/total   P1/P2
 		std::string title = ch != nullptr ? ch->name : std::string("KOF Combos");
 		std::string right;
@@ -1182,6 +1277,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 			const size_t total = current_filtered().size();
 			right = (cat.empty() ? std::string("Todos") : cat) + "  " + std::to_string(clamp_index(g.combo, static_cast<int>(total)) + 1) + "/" + std::to_string(total);
 		}
+		if (g.memory) right += std::string(right.empty() ? "" : "   ") + "memória";
 		right += std::string(right.empty() ? "" : "   ") + (g.mirrored ? "P2" : "P1");
 		{
 			Row r;
@@ -1232,9 +1328,9 @@ void on_overlay(reshade::api::effect_runtime *rt)
 				std::string line;
 				if (var.options.empty()) line = var.label + ": a fonte não confirma esta parte";
 				else if (var.options.size() > 1) {
-					const char *key = with_choice++ == 0 ? "F3" : "Shift+F3";
+					const std::string key = key_label(with_choice++ == 0 ? kofc::Action::NextOption : kofc::Action::NextOption2);
 					line = var.label + ": opção " + std::to_string(clamp_index(v < sel.size() ? sel[v] : 0, static_cast<int>(var.options.size())) + 1) + " de " +
-						std::to_string(var.options.size()) + " (" + key + " troca)";
+						std::to_string(var.options.size()) + (key.empty() ? std::string() : " (" + key + " troca)");
 				}
 				if (!line.empty()) rows.push_back(text_row(line, small, var.options.empty() ? kWarn : kAccent, max_body, gap * 0.5f));
 			}
@@ -1263,6 +1359,10 @@ void on_overlay(reshade::api::effect_runtime *rt)
 			if (g.file.problems.size() > 1) warn += " (+" + std::to_string(g.file.problems.size() - 1) + ")";
 		}
 		if (!warn.empty()) rows.push_back(text_row(warn, small, kWarn, max_body, gap * 0.5f));
+		if (g.memory && g.mapping.entries.empty())
+			rows.push_back(text_row("Modo memória precisa dos botões configurados (" + key_label(kofc::Action::Calibrate) + ").", small, kWarn, max_body, gap * 0.5f));
+		else if (g.memory && co != nullptr && g.tracker.current() == 0)
+			rows.push_back(text_row("Modo memória: leia o combo; ele some quando você começar e volta quando terminar.", tiny, kAccent, max_body, gap * 0.5f));
 	}
 
 	// Calibração, avisos do controle e histórico de comandos
@@ -1277,7 +1377,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	} else if (g.show_history && xpad.index < 0 && !g.kbd.configured()) {
 		inputs.push_back(text_row("Nenhum controle encontrado (XInput). No teclado, configure as direções no menu (Home > Add-ons).", small, kWarn, max_body, 0.0f));
 	} else if (g.mapping.entries.empty()) {
-		inputs.push_back(text_row("Botões não configurados: aperte Shift+F9 para configurar.", small, kWarn, max_body, 0.0f));
+		inputs.push_back(text_row("Botões não configurados: aperte " + key_label(kofc::Action::Calibrate) + " para configurar.", small, kWarn, max_body, 0.0f));
 	}
 	if (show_inputs) {
 		float hist_w = 0.0f;
@@ -1296,11 +1396,22 @@ void on_overlay(reshade::api::effect_runtime *rt)
 		for (Row &r : inputs) rows.push_back(std::move(r));
 	}
 
-	// Todos os atalhos, para não se perder
-	if (g.visible && g.show_hint) {
+	// Todos os atalhos (os que você configurou), para não se perder
+	if (g.visible && !memory_hidden && g.show_hint) {
+		using A = kofc::Action;
+		auto join = [](std::initializer_list<std::pair<std::string, const char *>> parts) {
+			std::string out;
+			for (const auto &[keys, what] : parts)
+				if (!keys.empty()) out += (out.empty() ? "" : "  \xC2\xB7  ") + keys + " " + what;
+			return out;
+		};
 		rows.push_back(separator_row(gap));
-		rows.push_back(text_row("F5 esconder  \xC2\xB7  F6/F7 combo  \xC2\xB7  Ctrl+F6/F7 barras  \xC2\xB7  Shift+F6/F7 personagem  \xC2\xB7  F8 lado", tiny, kMuted, max_body, 0.0f));
-		rows.push_back(text_row("F3 opção de início  \xC2\xB7  F4 como executar  \xC2\xB7  F9 comandos  \xC2\xB7  Shift+F9 botões  \xC2\xB7  Home menu", tiny, kMuted, max_body, gap * 0.2f));
+		rows.push_back(text_row(join({{key_label(A::ToggleVisible), "esconder"}, {key_label(A::ToggleMemory), "memória"},
+			{pair_label(A::PrevCombo, A::NextCombo), "combo"}, {pair_label(A::PrevCategory, A::NextCategory), "barras"},
+			{pair_label(A::PrevCharacter, A::NextCharacter), "personagem"}}), tiny, kMuted, max_body, 0.0f));
+		rows.push_back(text_row(join({{key_label(A::NextOption), "opção de início"}, {key_label(A::ToggleDetails), "como executar"},
+			{key_label(A::Mirror), "lado"}, {key_label(A::ToggleHistory), "comandos"}, {key_label(A::Calibrate), "botões"},
+			{kofc::hotkey_label(g.reshade_menu_key, key_name(g.reshade_menu_key.vk)), "menu"}}), tiny, kMuted, max_body, gap * 0.2f));
 	}
 	draw_rows(rows, s, pad, W, H);
 }
@@ -1723,8 +1834,8 @@ void draw_controls_settings(reshade::api::effect_runtime *rt)
 		ImGui::TextColored(accent, "= %s no jogo", kofc::buttons_to_string(game_buttons).c_str());
 	}
 
-	if (ImGui::Checkbox("Mostrar histórico de comandos (F9)", &g.show_history)) save_config();
-	if (ImGui::Checkbox("Mostrar a dica dos atalhos (Shift+F9 / F9) embaixo do combo", &g.show_hint)) save_config();
+	if (ImGui::Checkbox(("Mostrar histórico de comandos (" + key_label(kofc::Action::ToggleHistory) + ")###hist").c_str(), &g.show_history)) save_config();
+	if (ImGui::Checkbox("Mostrar todos os atalhos no rodapé da caixa###hint", &g.show_hint)) save_config();
 	if (ImGui::Checkbox("Marcar os passos do combo enquanto você executa", &g.track)) save_config();
 	if (g.track) {
 		ImGui::TextDisabled("Passo feito fica verde, o da vez fica com borda amarela. Ele confere o que você aperta, não se o golpe acertou.");
@@ -1745,7 +1856,7 @@ void draw_controls_settings(reshade::api::effect_runtime *rt)
 		ImGui::TextDisabled("Esc cancela.");
 		if (ImGui::Button("Cancelar configuração", ImVec2(0, 0))) finish_calibration("Configuração cancelada.", false);
 	} else {
-		if (ImGui::Button("Configurar botões A, B, C e D (Shift+F9)", ImVec2(0, 0))) start_calibration({0, 1, 2, 3});
+		if (ImGui::Button(("Configurar botões A, B, C e D (" + key_label(kofc::Action::Calibrate) + ")###cal").c_str(), ImVec2(0, 0))) start_calibration({0, 1, 2, 3});
 		ImGui::TextDisabled("Dica: abra a configuração de botões do KOF XV, que mostra qual botão é qual, e faça isto por cima dela.");
 	}
 
@@ -1856,11 +1967,21 @@ void on_settings(reshade::api::effect_runtime *rt)
 	if (!g.guide_error.empty()) ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "%s", g.guide_error.c_str());
 
 	ImGui::Separator();
-	changed |= ImGui::Checkbox("Mostrar na tela (F5)", &g.visible);
-	changed |= ImGui::Checkbox("Estou do lado direito, P2 (F8)", &g.mirrored);
+	changed |= ImGui::Checkbox(("Mostrar na tela (" + key_label(kofc::Action::ToggleVisible) + ")###vis").c_str(), &g.visible);
+	changed |= ImGui::Checkbox(("Estou do lado direito, P2 (" + key_label(kofc::Action::Mirror) + ")###mirror").c_str(), &g.mirrored);
+
+	// Modo memória
+	changed |= ImGui::Checkbox(("Modo memória (" + key_label(kofc::Action::ToggleMemory) + ")###memory").c_str(), &g.memory);
+	if (g.memory) {
+		ImGui::TextDisabled("Leia o combo. Ao começar, a caixa some; ela volta quando você termina, certo ou errado.");
+		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
+		changed |= ImGui::SliderInt("Some depois de quantos golpes###memafter", &g.memory_after, 1, 3, "%d", 0);
+		if (g.mapping.entries.empty()) ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "Precisa dos botões configurados (seção Controle).");
+		if (!g.track) ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "Precisa da marcação dos passos ligada (seção Controle).");
+	}
 
 	const kofc::LibraryCharacter *ch = current_character();
-	if (ImGui::BeginCombo("Personagem (Shift+F6/F7)", ch != nullptr ? ch->name.c_str() : "-", 0)) {
+	if (ImGui::BeginCombo(("Personagem (" + pair_label(kofc::Action::PrevCharacter, kofc::Action::NextCharacter) + ")###char").c_str(), ch != nullptr ? ch->name.c_str() : "-", 0)) {
 		for (size_t i = 0; i < g.lib.size(); ++i) {
 			const bool selected = static_cast<int>(i) == g.character;
 			ImGui::PushID(static_cast<int>(i));
@@ -1875,7 +1996,7 @@ void on_settings(reshade::api::effect_runtime *rt)
 	}
 	const std::vector<std::string> cats = current_categories();
 	const std::string cat = current_category_label();
-	if (ImGui::BeginCombo("Categoria (Ctrl+F6/F7)", cat.empty() ? "Todos" : cat.c_str(), 0)) {
+	if (ImGui::BeginCombo(("Categoria (" + pair_label(kofc::Action::PrevCategory, kofc::Action::NextCategory) + ")###cat").c_str(), cat.empty() ? "Todos" : cat.c_str(), 0)) {
 		for (int k = 0; k <= static_cast<int>(cats.size()); ++k) {
 			const bool selected = k == g.category;
 			ImGui::PushID(k);
@@ -1891,7 +2012,7 @@ void on_settings(reshade::api::effect_runtime *rt)
 	}
 	const kofc::LibraryCombo *entry = current_entry();
 	const kofc::Combo *co = entry != nullptr ? entry->combo : nullptr;
-	if (ImGui::BeginCombo("Combo (F6/F7)", co != nullptr ? co->name.c_str() : "-", 0)) {
+	if (ImGui::BeginCombo(("Combo (" + pair_label(kofc::Action::PrevCombo, kofc::Action::NextCombo) + ")###combo").c_str(), co != nullptr ? co->name.c_str() : "-", 0)) {
 		const std::vector<size_t> list = current_filtered();
 		for (size_t i = 0; ch != nullptr && i < list.size(); ++i) {
 			const kofc::LibraryCombo &e = ch->combos[list[i]];
@@ -1969,10 +2090,41 @@ void on_settings(reshade::api::effect_runtime *rt)
 		ImGui::TextDisabled("A caixa fica presa pelo canto de cima à esquerda e cresce para a direita e para baixo.");
 	}
 
-	ImGui::Separator();
-	ImGui::TextDisabled("F5 mostrar/esconder   F6/F7 combo   Ctrl+F6/F7 categoria (barras)   Shift+F6/F7 personagem");
-	ImGui::TextDisabled("F3 / Shift+F3 opção de início   F4 como executar   F8 trocar de lado");
-	ImGui::TextDisabled("F9 histórico de comandos   Shift+F9 configurar botões");
+	// Atalhos: trocar, limpar, voltar ao padrão
+	if (ImGui::CollapsingHeader("Atalhos", 0)) {
+		const ImVec4 warn(1.0f, 0.5f, 0.5f, 1.0f), accent(1.0f, 0.77f, 0.25f, 1.0f);
+		if (g.capturing_key >= 0)
+			ImGui::TextColored(accent, "Aperte a nova tecla para \"%s\" (pode segurar Ctrl, Shift ou Alt). Esc cancela.",
+				kofc::action_info(static_cast<kofc::Action>(g.capturing_key)).label);
+		for (int a = 0; a < kofc::kActionCount; ++a) {
+			const kofc::ActionInfo &info = kofc::action_info(static_cast<kofc::Action>(a));
+			const std::string label = key_label(static_cast<kofc::Action>(a));
+			ImGui::PushID(1000 + a);
+			ImGui::TextUnformatted(info.label);
+			ImGui::SameLine(ImGui::GetFontSize() * 17.0f, -1.0f);
+			if (g.capturing_key == a) ImGui::TextColored(accent, "aperte a tecla...");
+			else ImGui::TextUnformatted(label.empty() ? "nenhum" : label.c_str());
+			ImGui::SameLine(ImGui::GetFontSize() * 26.0f, -1.0f);
+			if (ImGui::SmallButton("Trocar")) g.capturing_key = a;
+			ImGui::SameLine(0.0f, -1.0f);
+			if (ImGui::SmallButton("Limpar")) { g.keys[a] = {}; save_config(); }
+			// Conflitos: outro atalho igual, ou tecla do próprio ReShade
+			if (!g.keys[a].empty()) {
+				for (int b = 0; b < kofc::kActionCount; ++b)
+					if (b != a && g.keys[b] == g.keys[a])
+						ImGui::TextColored(warn, "   Igual a \"%s\": troque um dos dois.", kofc::action_info(static_cast<kofc::Action>(b)).label);
+				if (g.keys[a] == g.reshade_menu_key) ImGui::TextColored(warn, "   É a tecla que abre o menu do ReShade.");
+				if (g.keys[a] == g.reshade_shot_key) ImGui::TextColored(warn, "   É a tecla de captura de tela do ReShade.");
+			}
+			ImGui::PopID();
+		}
+		if (ImGui::Button("Restaurar os atalhos padrão", ImVec2(0, 0))) {
+			for (int a = 0; a < kofc::kActionCount; ++a) g.keys[a] = kofc::action_info(static_cast<kofc::Action>(a)).def;
+			g.capturing_key = -1;
+			changed = true;
+		}
+		ImGui::TextDisabled("Os atalhos funcionam com o jogo em foco. Evite teclas que o jogo usa para lutar.");
+	}
 
 	if (changed) save_config();
 }

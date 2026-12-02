@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Como instalar o KOF Combos</title>
+<style>
+:root {
+	color-scheme: light dark;
+	--bg: light-dark(#f4f1ea, #131316);
+	--panel: light-dark(#fffdf8, #1c1c21);
+	--ink: light-dark(#17171b, #f2efe8);
+	--mut: light-dark(#5b5852, #aeaaa2);
+	--line: light-dark(#dcd6ca, #303037);
+	--key: light-dark(#ece7dc, #2a2a31);
+	--warn-bg: light-dark(#fff3c4, #3a3218);
+	--bad-bg: light-dark(#ffe1e1, #3a1c1c);
+	--link: light-dark(#1d4fb8, #8ab4ff);
+	--A: #d7263d; --B: #eaa900; --C: #1f9a52; --D: #2a63d0;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 1.9rem; line-height: 1.2; margin: 8px 0 4px; }
+h2 { font-size: 1.35rem; margin: 40px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 28px 0 8px; }
+p, li { max-width: 72ch; }
+a { color: var(--link); }
+.sub { color: var(--mut); margin: 0 0 20px; }
+.toc { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 18px; }
+.toc ol { margin: 6px 0; padding-left: 20px; }
+ol.steps { counter-reset: step; list-style: none; padding: 0; }
+ol.steps > li { counter-increment: step; position: relative; padding: 14px 16px 14px 60px; margin: 12px 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+ol.steps > li::before { content: counter(step); position: absolute; left: 14px; top: 14px; width: 32px; height: 32px; border-radius: 50%; background: var(--D); color: #fff; display: grid; place-items: center; font-weight: 700; }
+ol.steps > li > :first-child { margin-top: 0; }
+ol.steps > li > :last-child { margin-bottom: 0; }
+.note, .warn, .bad { border-radius: 10px; padding: 10px 14px; margin: 12px 0; border: 1px solid var(--line); }
+.warn { background: var(--warn-bg); }
+.bad { background: var(--bad-bg); }
+.note { background: var(--panel); }
+code, kbd { font-family: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: .92em; }
+code { background: var(--key); border-radius: 5px; padding: 1px 6px; overflow-wrap: anywhere; }
+kbd { background: var(--key); border: 1px solid var(--line); border-bottom-width: 3px; border-radius: 6px; padding: 0 6px; white-space: nowrap; }
+pre { background: var(--key); border-radius: 10px; padding: 12px 14px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; width: 100%; margin: 10px 0; background: var(--panel); border-radius: 10px; overflow: hidden; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: .9rem; color: var(--mut); }
+.path { font-family: ui-monospace, "DejaVu Sans Mono", monospace; background: var(--key); border-radius: 6px; padding: 2px 6px; overflow-wrap: anywhere; }
+.btn { display: inline-block; padding: 1px 8px; border-radius: 6px; background: var(--D); color: #fff; font-size: .92em; }
+.bt { display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 50%; color: #fff; font-weight: 800; font-size: .85em; vertical-align: middle; }
+.bA { background: var(--A); } .bB { background: var(--B); color: #17171b; } .bC { background: var(--C); } .bD { background: var(--D); }
+footer { margin-top: 48px; color: var(--mut); font-size: .92rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>Como instalar o KOF Combos</h1>
+<p class="sub">Overlay de combos para o The King of Fighters XV. Versão 0.1.0. Funciona no Windows e no Linux (Steam com Proton).</p>
+
+<div class="toc">
+	<strong>Neste guia</strong>
+	<ol>
+		<li><a href="#o-que-e">O que é e o que você vai precisar</a></li>
+		<li><a href="#windows">Instalar no Windows</a></li>
+		<li><a href="#linux">Instalar no Linux (Steam com Proton)</a></li>
+		<li><a href="#primeiro-uso">Primeiro uso: configurar os botões e escolher o combo</a></li>
+		<li><a href="#atalhos">Atalhos</a></li>
+		<li><a href="#online">Antes de jogar online</a></li>
+		<li><a href="#problemas">Problemas comuns</a></li>
+		<li><a href="#atualizar">Atualizar ou desinstalar</a></li>
+	</ol>
+</div>
+
+<h2 id="o-que-e">1. O que é e o que você vai precisar</h2>
+<p>O KOF Combos mostra um combo na tela enquanto você treina. As setas são as direções e as bolinhas coloridas são os botões <span class="bt bA">A</span> <span class="bt bB">B</span> <span class="bt bC">C</span> <span class="bt bD">D</span>. Ele marca cada golpe que você acerta na sequência e já vem com os combos do guia do KOF XV: mais de 5 mil combos dos 61 lutadores.</p>
+<p>Ele funciona como um "add-on" de outro programa, o <strong>ReShade</strong>. O ReShade é um programa gratuito e conhecido que desenha coisas por cima da imagem dos jogos. Você vai instalar os dois:</p>
+<ul>
+	<li><strong>ReShade:</strong> baixado do site oficial dele, <a href="https://reshade.me">reshade.me</a>. Ele não vem junto com este mod.</li>
+	<li><strong>KOF Combos:</strong> os arquivos que estão na pasta <span class="path">Arquivos do mod</span>, que veio junto com este guia.</li>
+</ul>
+<div class="warn"><strong>Importante:</strong> no site do ReShade existem duas versões. Baixe a que diz <strong>"with full add-on support"</strong> (com suporte completo a add-ons). A versão comum não carrega este mod.</div>
+<div class="note">Este mod foi testado com o <strong>ReShade 6.8.0</strong>. Normalmente a versão mais nova do site também funciona. Se o KOF Combos não aparecer, baixe a 6.8.0 por este link direto do site oficial: <a href="https://reshade.me/downloads/ReShade_Setup_6.8.0_Addon.exe">ReShade_Setup_6.8.0_Addon.exe</a>.</div>
+
+<h2 id="windows">2. Instalar no Windows</h2>
+<ol class="steps">
+	<li>
+		<p><strong>Extraia este pacote.</strong> Se você ainda está com o arquivo <code>.zip</code>, clique nele com o botão direito, escolha <strong>Extrair tudo...</strong> e confirme. Vai aparecer a pasta <span class="path">KOF-Combos-v0.1.0</span>, com a pasta <span class="path">Arquivos do mod</span> dentro.</p>
+	</li>
+	<li>
+		<p><strong>Baixe o ReShade com add-ons.</strong> Entre em <a href="https://reshade.me">reshade.me</a>, desça até a parte de download e clique no botão <strong>Download ReShade ... with full add-on support</strong>. O arquivo baixado se chama algo como <code>ReShade_Setup_6.8.0_Addon.exe</code>.</p>
+	</li>
+	<li>
+		<p><strong>Ache a pasta do KOF XV.</strong> Na Steam, vá na <strong>Biblioteca</strong>, clique com o botão direito em <strong>THE KING OF FIGHTERS XV</strong> e escolha <strong>Gerenciar</strong> &gt; <strong>Explorar arquivos locais</strong>. Em algumas versões da Steam o caminho é <strong>Propriedades</strong> &gt; <strong>Arquivos instalados</strong> &gt; <strong>Procurar</strong>.</p>
+		<p>Uma pasta vai abrir. Entre em <span class="path">KOFXV</span>, depois em <span class="path">Binaries</span>, depois em <span class="path">Win64</span>. Dentro dela tem o arquivo <code>KOFXV-Win64-Shipping.exe</code>. <strong>Essa é a pasta do jogo</strong>, a que você vai usar nos próximos passos. Deixe essa janela aberta.</p>
+		<div class="warn">Não use o <code>KOFXV_Steam.exe</code> que fica logo na primeira pasta. Ele só abre o jogo; o certo é o <code>KOFXV-Win64-Shipping.exe</code> dentro de <span class="path">Binaries\Win64</span>.</div>
+	</li>
+	<li>
+		<p><strong>Instale o ReShade no jogo.</strong> Abra o <code>ReShade_Setup_..._Addon.exe</code> que você baixou. Se o Windows perguntar se pode executar, confirme. Os nomes das telas podem mudar um pouco de uma versão para outra; o caminho é este:</p>
+		<ul>
+			<li><strong>Escolher o jogo:</strong> clique em <span class="btn">Browse...</span> e selecione o <code>KOFXV-Win64-Shipping.exe</code> da pasta do passo 3. Clique em <span class="btn">Next</span>.</li>
+			<li><strong>Escolher a API gráfica</strong> ("rendering API"): marque <strong>Microsoft DirectX 10/11/12</strong>. Clique em <span class="btn">Next</span>.</li>
+			<li><strong>Preset:</strong> se perguntar por um preset, clique em <span class="btn">Skip</span>.</li>
+			<li><strong>Efeitos</strong> ("effect packages"): este mod não precisa de nenhum. Clique em <span class="btn">Uncheck all</span> e depois em <span class="btn">Next</span>.</li>
+			<li><strong>Add-ons:</strong> se aparecer uma lista de add-ons para baixar, não precisa marcar nenhum. Clique em <span class="btn">Next</span>.</li>
+			<li>Quando aparecer <em>"Successfully installed ReShade"</em>, clique em <span class="btn">Finish</span>.</li>
+		</ul>
+		<div class="bad">Se o instalador disser que o jogo bloqueia o ReShade ("blocked or banned the usage of ReShade"), pare aqui: nesse caso o mod não pode ser usado nesse jogo.</div>
+		<p>Na pasta do jogo agora tem um <code>dxgi.dll</code> e um <code>ReShade.ini</code>. Isso é o ReShade instalado.</p>
+	</li>
+	<li>
+		<p><strong>Copie os arquivos do mod.</strong> Abra a pasta <span class="path">Arquivos do mod</span> deste pacote, selecione os dois arquivos (<code>kof_combos.addon64</code> e <code>kof-guia.txt</code>), copie e cole na pasta do jogo, a mesma onde apareceu o <code>dxgi.dll</code>.</p>
+		<div class="note">Se o Windows estiver escondendo as extensões, o <code>kof_combos.addon64</code> pode aparecer só como "kof_combos". Tudo bem: copie mesmo assim.</div>
+	</li>
+	<li>
+		<p><strong>Abra o jogo.</strong> Abra o KOF XV pela Steam como sempre. Nos primeiros segundos aparece uma faixa do ReShade no topo da tela. Aperte <kbd>Home</kbd> para abrir o menu do ReShade, vá na aba <strong>Add-ons</strong> e confira se <strong>KOF Combos</strong> está na lista e marcado.</p>
+		<p>Pronto! Siga para o <a href="#primeiro-uso">primeiro uso</a>.</p>
+	</li>
+</ol>
+
+<h2 id="linux">3. Instalar no Linux (Steam com Proton)</h2>
+<p>No Linux, o instalador do ReShade (um programa de Windows) não é necessário. Basta tirar dele um arquivo e colocar na pasta do jogo.</p>
+<ol class="steps">
+	<li><p><strong>Extraia este pacote</strong> (botão direito no <code>.zip</code> &gt; <strong>Extrair aqui</strong>).</p></li>
+	<li><p><strong>Baixe o ReShade com add-ons</strong> em <a href="https://reshade.me">reshade.me</a> (botão <strong>"with full add-on support"</strong>). O arquivo vai para a pasta <span class="path">Downloads</span>.</p></li>
+	<li>
+		<p><strong>Tire o ReShade64.dll de dentro do instalador.</strong> O instalador é, por dentro, um arquivo compactado. Abra o terminal na pasta <span class="path">Downloads</span> (no gerenciador de arquivos: botão direito no espaço vazio &gt; <strong>Abrir no terminal</strong>) e rode:</p>
+		<pre><code>unzip -j ReShade_Setup_*_Addon.exe ReShade64.dll</code></pre>
+		<p>Vai aparecer o arquivo <code>ReShade64.dll</code> na pasta <span class="path">Downloads</span>. Se o comando não existir, instale o <code>unzip</code> pela loja de programas da sua distribuição.</p>
+	</li>
+	<li>
+		<p><strong>Ache a pasta do KOF XV.</strong> Na Steam: botão direito em <strong>THE KING OF FIGHTERS XV</strong> &gt; <strong>Gerenciar</strong> &gt; <strong>Explorar arquivos locais</strong>. Entre em <span class="path">KOFXV/Binaries/Win64</span>, onde está o <code>KOFXV-Win64-Shipping.exe</code>.</p>
+	</li>
+	<li>
+		<p><strong>Copie para a pasta do jogo:</strong></p>
+		<ul>
+			<li>o <code>ReShade64.dll</code>, <strong>renomeado para <code>dxgi.dll</code></strong> (botão direito &gt; Renomear);</li>
+			<li>os dois arquivos da pasta <span class="path">Arquivos do mod</span>: <code>kof_combos.addon64</code> e <code>kof-guia.txt</code>.</li>
+		</ul>
+	</li>
+	<li>
+		<p><strong>Avise o Proton para usar o ReShade.</strong> Na Steam: botão direito no KOF XV &gt; <strong>Propriedades</strong> &gt; <strong>Geral</strong> &gt; <strong>Opções de inicialização</strong>. Cole exatamente:</p>
+		<pre><code>WINEDLLOVERRIDES="dxgi=n,b" %command%</code></pre>
+	</li>
+	<li><p><strong>Abra o jogo.</strong> A faixa do ReShade aparece no topo. Aperte <kbd>Home</kbd>, vá na aba <strong>Add-ons</strong> e confira se <strong>KOF Combos</strong> está lá.</p></li>
+</ol>
+<div class="note"><strong>Teclas F no Linux:</strong> no GNOME, a tecla <kbd>Print Screen</kbd> é usada pelo próprio sistema. Se quiser tirar prints pelo ReShade, troque a tecla de captura dele no menu (aba <strong>Settings</strong>).</div>
+
+<h2 id="primeiro-uso">4. Primeiro uso</h2>
+<h3>Configure os seus botões (uma vez só)</h3>
+<p>Para o mod saber qual botão do seu controle é o <span class="bt bA">A</span>, o <span class="bt bB">B</span>, o <span class="bt bC">C</span> e o <span class="bt bD">D</span> do jogo:</p>
+<ol class="steps">
+	<li><p>Entre na tela de <strong>configuração de botões</strong> do KOF XV, que mostra qual botão faz o quê.</p></li>
+	<li><p>Aperte <kbd>Shift</kbd>+<kbd>F9</kbd>. A caixa do mod pede: "aperte o botão que é o A (soco fraco)", depois B, C e D. Aperte cada um no seu controle (ou teclado).</p></li>
+	<li><p>Durante uns 15 segundos aparece embaixo o que você aperta, com as letras. Confira se batem com as do jogo. Se errar, é só apertar <kbd>Shift</kbd>+<kbd>F9</kbd> de novo.</p></li>
+</ol>
+<p>Se você jogar no teclado, ele também pede as quatro direções. A configuração fica salva.</p>
+
+<h3>Escolha o combo</h3>
+<ul>
+	<li><kbd>Shift</kbd>+<kbd>F6</kbd> / <kbd>Shift</kbd>+<kbd>F7</kbd>: troca o personagem.</li>
+	<li><kbd>Ctrl</kbd>+<kbd>F6</kbd> / <kbd>Ctrl</kbd>+<kbd>F7</kbd>: troca a categoria (Sem barra, ½ barra, 1 barra, 2 barras... e Inícios).</li>
+	<li><kbd>F6</kbd> / <kbd>F7</kbd>: troca o combo dentro da categoria.</li>
+	<li><kbd>F3</kbd>: em combos que aceitam mais de um começo, troca o início.</li>
+	<li><kbd>F4</kbd>: mostra <strong>como executar</strong> (passo a passo), a dica e as notas.</li>
+	<li><kbd>F8</kbd>: se você estiver do lado direito da tela (P2), as setas viram.</li>
+</ul>
+<p>Enquanto você faz o combo no modo Treino, o golpe que você já fez fica <strong style="color:#1f9a52">verde</strong> e o próximo fica com uma borda amarela. Quando o combo sai inteiro, aparece "Saiu!".</p>
+
+<h3>Modo memória</h3>
+<p>Aperte <kbd>Shift</kbd>+<kbd>F5</kbd>. Leia o combo; quando você acertar o primeiro golpe, a caixa some, para você fazer o resto de cabeça. Ela volta quando você termina, mostrando se saiu ou em que golpe você parou.</p>
+
+<h3>Mudar a posição, o tamanho e os atalhos</h3>
+<p>Aperte <kbd>Home</kbd> &gt; aba <strong>Add-ons</strong> &gt; <strong>KOF Combos</strong>. Lá estão:</p>
+<ul>
+	<li>em "Aparência e posição", a posição da caixa (ela cresce para a direita, então dá para deixá-la no lado esquerdo da tela), o tamanho e a transparência;</li>
+	<li>em "Atalhos", a troca de qualquer tecla;</li>
+	<li>o editor para criar os seus combos.</li>
+</ul>
+
+<h3>Criar os seus combos</h3>
+<p>Dentro do jogo, use o editor no menu (<kbd>Home</kbd> &gt; Add-ons &gt; KOF Combos &gt; <strong>Adicionar e editar combos</strong>). Fora do jogo, abra o <span class="path">Editor de combos/editor-de-combos.html</span> no navegador. Os seus combos ficam no <code>kof-combos.txt</code>, na pasta do jogo; ele é criado sozinho na primeira vez.</p>
+
+<h2 id="atalhos">5. Atalhos</h2>
+<p>Estes são os padrões. Todos podem ser trocados em <kbd>Home</kbd> &gt; Add-ons &gt; KOF Combos &gt; <strong>Atalhos</strong>, e a própria caixa mostra os atuais no rodapé.</p>
+<table>
+	<thead><tr><th>Tecla</th><th>O que faz</th></tr></thead>
+	<tbody>
+		<tr><td><kbd>F5</kbd></td><td>mostrar / esconder a caixa</td></tr>
+		<tr><td><kbd>Shift</kbd>+<kbd>F5</kbd></td><td>modo memória</td></tr>
+		<tr><td><kbd>F6</kbd> / <kbd>F7</kbd></td><td>combo anterior / próximo</td></tr>
+		<tr><td><kbd>Ctrl</kbd>+<kbd>F6</kbd> / <kbd>Ctrl</kbd>+<kbd>F7</kbd></td><td>categoria de barras</td></tr>
+		<tr><td><kbd>Shift</kbd>+<kbd>F6</kbd> / <kbd>Shift</kbd>+<kbd>F7</kbd></td><td>personagem</td></tr>
+		<tr><td><kbd>F3</kbd> / <kbd>Shift</kbd>+<kbd>F3</kbd></td><td>opção de início</td></tr>
+		<tr><td><kbd>F4</kbd></td><td>como executar, dica e notas</td></tr>
+		<tr><td><kbd>F8</kbd></td><td>trocar de lado (P1 / P2)</td></tr>
+		<tr><td><kbd>F9</kbd></td><td>histórico do que você aperta</td></tr>
+		<tr><td><kbd>Shift</kbd>+<kbd>F9</kbd></td><td>configurar os botões</td></tr>
+		<tr><td><kbd>Home</kbd></td><td>menu do ReShade (tecla do próprio ReShade)</td></tr>
+	</tbody>
+</table>
+
+<h2 id="online">6. Antes de jogar online</h2>
+<div class="warn">
+	<p>O próprio ReShade avisa para não usar a versão com add-ons em jogos online com anti-cheat. O KOF Combos foi feito para o <strong>modo Treino</strong>: ele não lê nem altera a memória do jogo, só desenha por cima da imagem. Mesmo assim, por segurança, <strong>desligue o ReShade antes de jogar online</strong>:</p>
+	<ul>
+		<li>na pasta do jogo, renomeie o <code>dxgi.dll</code> para <code>dxgi.dll.off</code>;</li>
+		<li>para voltar a usar, tire o <code>.off</code> do nome;</li>
+		<li>no Linux, também dá para apagar a opção de inicialização da Steam.</li>
+	</ul>
+</div>
+
+<h2 id="problemas">7. Problemas comuns</h2>
+<table>
+	<thead><tr><th>O que acontece</th><th>O que fazer</th></tr></thead>
+	<tbody>
+		<tr><td>A faixa do ReShade não aparece quando o jogo abre.</td><td>
+			<ul>
+				<li><strong>Windows:</strong> rode o instalador do ReShade de novo e confira se escolheu o <code>KOFXV-Win64-Shipping.exe</code> e o DirectX 10/11/12.</li>
+				<li><strong>Linux:</strong> confira a opção de inicialização <code>WINEDLLOVERRIDES="dxgi=n,b" %command%</code> e se o arquivo se chama exatamente <code>dxgi.dll</code>.</li>
+			</ul>
+		</td></tr>
+		<tr><td>O ReShade aparece, mas o KOF Combos não está na aba Add-ons.</td><td>
+			<ul>
+				<li>Talvez você instalou o ReShade comum: baixe o <strong>"with full add-on support"</strong>.</li>
+				<li>Confira se o <code>kof_combos.addon64</code> está na mesma pasta do <code>dxgi.dll</code>.</li>
+				<li>Se ainda assim não aparecer, use o ReShade 6.8.0 (link na seção 1).</li>
+			</ul>
+		</td></tr>
+		<tr><td>A caixa diz "Botões não configurados".</td><td>Aperte <kbd>Shift</kbd>+<kbd>F9</kbd> (seção 4).</td></tr>
+		<tr><td>"Nenhum controle encontrado".</td><td>O mod lê controles do tipo Xbox (XInput). No Windows, controles de PlayStation precisam do <strong>Steam Input</strong> ligado (Steam &gt; Configurações &gt; Controle).</td></tr>
+		<tr><td>As teclas F não fazem nada.</td><td>Em notebooks, às vezes é preciso segurar <kbd>Fn</kbd>. Ou troque os atalhos no menu (seção 5).</td></tr>
+		<tr><td>Os passos não ficam verdes.</td><td>
+			<ul>
+				<li>Confira os botões (<kbd>Shift</kbd>+<kbd>F9</kbd>).</li>
+				<li>Confira o lado (<kbd>F8</kbd>): do lado direito da tela, as setas ficam ao contrário.</li>
+				<li>Lembre que o mod confere o que você aperta, não se o golpe acertou.</li>
+			</ul>
+		</td></tr>
+		<tr><td>Não aparecem os combos do guia.</td><td>Confira se o <code>kof-guia.txt</code> está na pasta do jogo, e se "Mostrar os combos do guia" está marcado no menu.</td></tr>
+	</tbody>
+</table>
+
+<h2 id="atualizar">8. Atualizar ou desinstalar</h2>
+<p><strong>Para atualizar o mod:</strong> copie o <code>kof_combos.addon64</code> e o <code>kof-guia.txt</code> da versão nova para a pasta do jogo, substituindo os antigos, com o jogo fechado. O seu <code>kof-combos.txt</code> não é mexido, então os seus combos continuam lá.</p>
+<p><strong>Para desinstalar:</strong> com o jogo fechado, apague da pasta do jogo:</p>
+<ul>
+	<li>os arquivos do mod: <code>kof_combos.addon64</code>, <code>kof-guia.txt</code>, <code>kof-combos.txt</code> e <code>kof-combos.txt.bak</code>;</li>
+	<li>os arquivos do ReShade: <code>dxgi.dll</code>, <code>ReShade.ini</code> e <code>ReShade.log</code>, e as imagens <code>.png</code> de capturas, se houver.</li>
+</ul>
+<p>No Windows, o instalador do ReShade também tem a opção de desinstalar. No Linux, apague também a opção de inicialização da Steam.</p>
+
+<footer>
+	<p>KOF Combos é um projeto de fã, sem ligação com a SNK. The King of Fighters XV é da SNK.</p>
+	<p>Os combos do guia vêm do <a href="https://github.com/GamosiDEV/kof-xv-guia">kof-xv-guia</a>, que reúne dados da KOF15 @ Wiki e da Dream Cancel Wiki. O <a href="https://reshade.me">ReShade</a> é do crosire.</p>
+	<p>Código e novidades: <a href="https://github.com/GamosiDEV/kofxv-combo-overlay-mod">github.com/GamosiDEV/kofxv-combo-overlay-mod</a></p>
+</footer>
+</main>
+</body>
+</html>

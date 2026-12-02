@@ -32,6 +32,8 @@ scripts/build.sh
 
 O script roda os testes do leitor de notação no Linux (com AddressSanitizer) e depois compila `kof_combos.addon64` com clang-cl.
 
+Para montar o pacote de uma versão (`dist/KOF-Combos-vX.Y.Z.zip`, com o guia de instalação), rode depois `scripts/package.sh`. A versão vem do `project(... VERSION ...)` do `CMakeLists.txt`, que também vai para dentro da DLL.
+
 ## Windows (Visual Studio)
 
 Com o Visual Studio 2022 (com "Desenvolvimento para desktop com C++") e o Git instalados, rode `scripts/fetch_deps.sh` pelo Git Bash e depois:

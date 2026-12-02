@@ -11,7 +11,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Parte portátil: notação e arquivo de combos.
-add_library(kofc_core STATIC src/notation.cpp src/combofile.cpp src/inputs.cpp src/tracker.cpp src/library.cpp)
+add_library(kofc_core STATIC src/notation.cpp src/combofile.cpp src/inputs.cpp src/tracker.cpp src/library.cpp src/hotkeys.cpp)
 target_include_directories(kofc_core PUBLIC src)
 if(MSVC)
 	target_compile_options(kofc_core PUBLIC /utf-8 /W4)
@@ -37,7 +37,11 @@ if(WIN32)
 	file(READ "${template_src}" KOFC_TEMPLATE)
 	configure_file(cmake/template_combos.inc.in "${CMAKE_BINARY_DIR}/generated/template_combos.inc" @ONLY)
 
-	add_library(kof_combos SHARED src/addon.cpp)
+	# Versão na DLL (o ReShade mostra "KOF Combos vX.Y.Z")
+	enable_language(RC)
+	configure_file(cmake/version.rc.in "${CMAKE_BINARY_DIR}/generated/version.rc" @ONLY)
+
+	add_library(kof_combos SHARED src/addon.cpp "${CMAKE_BINARY_DIR}/generated/version.rc")
 	target_include_directories(kof_combos SYSTEM PRIVATE "${RESHADE_DIR}/include" "${IMGUI_DIR}")
 	target_include_directories(kof_combos PRIVATE "${CMAKE_BINARY_DIR}/generated")
 	target_compile_definitions(kof_combos PRIVATE _CRT_SECURE_NO_WARNINGS)

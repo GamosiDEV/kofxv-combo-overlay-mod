@@ -4,7 +4,14 @@ Mostra na tela, durante o treino, os combos que você escreveu num arquivo de te
 
 É um addon do [ReShade](https://reshade.me): o desenho sai pela própria imagem do jogo. Por isso funciona igual no Windows e no Linux (Proton), inclusive em tela cheia. O addon não lê nem altera a memória do jogo.
 
-> **Estado:** testado no KOF XV (versão 2.52.0) no Linux com Proton, onde o jogo roda em DirectX 11: o ReShade 6.8.0 carrega, o overlay aparece e os ajustes funcionam. Ainda não foi testado no Windows. O editor de combos dentro do jogo é novo e ainda não foi testado no jogo.
+> **Estado:** testado no KOF XV (versão 2.52.0) no Linux com Proton, onde o jogo roda em DirectX 11. Funcionam: o overlay, os ajustes, a configuração de botões, a marcação dos passos e os combos do guia. Ainda não foi testado no Windows.
+
+
+## Baixar e instalar
+
+Baixe o `KOF-Combos-vX.Y.Z.zip` na página de [versões (Releases)](https://github.com/GamosiDEV/kofxv-combo-overlay-mod/releases). Dentro dele, o **COMO INSTALAR.html** explica a instalação passo a passo, para Windows e Linux, mesmo para quem nunca instalou um mod. O mesmo guia está em [docs/como-instalar.html](docs/como-instalar.html).
+
+O pacote já traz os combos do guia (`kof-guia.txt`). O ReShade é baixado à parte, no site oficial ([reshade.me](https://reshade.me)), na versão **"with full add-on support"**.
 
 ## O que você precisa
 
@@ -189,11 +196,21 @@ Como ele confere cada passo:
 
 **Limites:** os tempos acima são aproximados, porque o KOF XV não publica os valores exatos, e ficam juntos em `src/tracker.hpp` para ajustar. O overlay confere o que você **aperta**: num link muito justo, ele pode marcar o passo e o golpe não sair no jogo.
 
+## Modo memória
+
+Para decorar o combo em vez de ficar lendo a tela. Ligue com **Shift+F5** ou no menu.
+1. A caixa mostra o combo para você ler.
+2. Quando você acerta o primeiro golpe, ela some.
+3. Ela volta quando você termina, certo ou errado: pisca "Saiu!" ou mostra em vermelho o golpe onde você parou.
+
+No menu dá para escolher se ela some depois de 1, 2 ou 3 golpes. O modo memória precisa dos botões configurados (Shift+F9), porque é a marcação dos passos que sabe quando o combo começou e terminou.
+
 ## Atalhos
 
 | Tecla | Faz |
 |---|---|
 | F5 | mostrar / esconder |
+| Shift + F5 | modo memória |
 | F6 / F7 | combo anterior / próximo (dentro da categoria) |
 | Ctrl + F6 / Ctrl + F7 | categoria: Todos, Sem barra, ½ barra, 1 barra... |
 | Shift + F6 / Shift + F7 | personagem anterior / próximo |
@@ -204,7 +221,7 @@ Como ele confere cada passo:
 | Shift + F9 | configurar os botões (A, B, C, D) |
 | Home | menu do ReShade: na aba Add-ons ficam tamanho, posição, transparência e a lista de combos |
 
-Todos os atalhos também aparecem no rodapé da caixa (dá para esconder no menu). A caixa fica presa pelo canto de cima à esquerda e cresce para a direita e para baixo, então dá para deixá-la no lado esquerdo da tela.
+**Todos os atalhos podem ser trocados** em Home > Add-ons > KOF Combos > **Atalhos**: clique em Trocar e aperte a tecla nova (com Ctrl, Shift ou Alt, se quiser). O menu avisa se dois atalhos ficarem iguais, ou se um deles for a tecla do menu ou da captura de tela do ReShade, e tem um botão para voltar aos padrões. Os atalhos atuais também aparecem no rodapé da caixa (dá para esconder no menu). A caixa fica presa pelo canto de cima à esquerda e cresce para a direita e para baixo, então dá para deixá-la no lado esquerdo da tela.
 
 As escolhas ficam salvas no `ReShade.ini`, na seção `[KOF_COMBOS]`.
 
@@ -215,12 +232,11 @@ As escolhas ficam salvas no `ReShade.ini`, na seção `[KOF_COMBOS]`.
 
 ## O que falta
 
-- Testar no Windows e testar o editor de combos dentro do jogo.
-- Gravar o combo pelo controle (você faz o combo no treino e ele vira notação).
-- Testar no jogo o histórico de comandos e a configuração de botões (fase 1, recém-feita).
-- Testar no jogo a marcação dos passos (fase 2, recém-feita) e ajustar os tempos.
-- Fase 3: estatísticas por combo guardadas entre sessões.
-- Atalhos do overlay pelo controle e teclas configuráveis.
+- Testar no Windows (até agora foi testado no Linux, com Proton).
+- Testar dentro do jogo os atalhos configuráveis e o modo memória (versão 0.1.0).
+- Gravar o combo pelo controle: você faz o combo no treino e ele vira notação.
+- Estatísticas por combo guardadas entre sessões.
+- Atalhos do overlay pelo controle.
 - A fonte padrão do ReShade é pixelada em tamanhos grandes. Dá para trocar em Home > Settings > Font.
 
 ## Compilar

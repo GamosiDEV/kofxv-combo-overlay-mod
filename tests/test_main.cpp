@@ -3,6 +3,7 @@
 #include "inputs.hpp"
 #include "tracker.hpp"
 #include "library.hpp"
+#include "hotkeys.hpp"
 #include "notation.hpp"
 
 #include <cstdio>
@@ -490,6 +491,31 @@ static void test_guide_file()
 	EXPECT_EQ(std::to_string(loose * 100 / std::max<size_t>(resolved, 1) < 5), "1"); // menos de 5% com algum texto solto
 }
 
+// Atalhos configuráveis
+static void test_hotkeys()
+{
+	using namespace kofc;
+	// Padrões: nenhum atalho repetido
+	int dup = 0;
+	for (int a = 0; a < kActionCount; ++a)
+		for (int b = a + 1; b < kActionCount; ++b)
+			if (action_info(static_cast<Action>(a)).def == action_info(static_cast<Action>(b)).def) ++dup;
+	EXPECT_EQ(std::to_string(dup), "0");
+	const Hotkey def = action_info(Action::PrevCharacter).def;
+	EXPECT_EQ(hotkey_to_config(def), "117 0 1 0");
+	EXPECT_EQ(hotkey_label(def, "F6"), "Shift+F6");
+	Hotkey k;
+	EXPECT_EQ(std::to_string(hotkey_from_config("118 1 0 1", k)), "1");
+	EXPECT_EQ(hotkey_label(k, "F7"), "Ctrl+Alt+F7");
+	EXPECT_EQ(std::to_string(hotkey_from_config("118,1,0,1", k)), "1"); // vírgulas também
+	EXPECT_EQ(std::to_string(hotkey_from_config("0 0 0 0", k)), "1"); // sem atalho
+	EXPECT_EQ(std::to_string(k.empty()), "1");
+	EXPECT_EQ(std::to_string(hotkey_from_config("16 0 0 0", k)), "0"); // Shift sozinho não vale
+	EXPECT_EQ(std::to_string(hotkey_from_config("abc", k)), "0");
+	EXPECT_EQ(std::to_string(hotkey_from_config("999 0 0 0", k)), "0");
+	EXPECT_EQ(hotkey_label(Hotkey{}, ""), "nenhum");
+}
+
 int main()
 {
 	test_shared_cases();
@@ -502,6 +528,7 @@ int main()
 	test_meta();
 	test_library();
 	test_guide_file();
+	test_hotkeys();
 	std::printf("%d de %d verificações passaram\n", g_total - g_failed, g_total);
 	return g_failed == 0 ? 0 : 1;
 }
