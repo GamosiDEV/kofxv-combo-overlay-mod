@@ -58,12 +58,18 @@ Análise estática do executável 2.52.0 (`TimeDateStamp` 0x6a7dc969, `SizeOfIma
 - `GetCharacterID` (0x14127b120): `ECharacterID` = conversão (0x140fe3960, um switch com tabela de saltos) de `*(int*)(personagem + 0x148)`. A tabela foi reproduzida: 63 números internos com personagem.
 - `GetPlayerActorLocation` (0x1412123e0): posição = `*(float*)(personagem + 0xa0/0xa4/0xa8)` × 10.
 
-**Conferido no jogo pelo addon** (lendo a memória com `ReadProcessMemory`, sem chamar código do jogo): personagens Shun'ei (interno 39 → SHU), Isla (61 → ISR), Terry (6 → TRY) e Leona (9 → LEO) certos; posição X acompanhando os movimentos e a troca de lado. **Hits:** a cadeia acima foi lida do código do jogo, mas ainda falta conferir o valor no jogo (a 1ª versão do leitor esperava um formato de função mais simples).
+**Conferido no jogo pelo addon** (lendo a memória com `ReadProcessMemory`, sem chamar código do jogo): personagens Shun'ei (interno 39 → SHU), Isla (61 → ISR), Terry (6 → TRY) e Leona (9 → LEO) certos; posição X acompanhando os movimentos e a troca de lado. **Hits conferidos no jogo:** lendo `*(*(personagem+0x90)+0x7ac)`, o addon reproduziu a mesma sequência que a função do jogo (`GetCombo` pelo UE4SS) e o contador da tela, até o combo de 5 hits. A conferência da tabela virtual passou em todas as leituras.
 
 `UDebugGameInstanceSubsystem::GetCharaNameString` devolve texto vazio no jogo final: os nomes dos DLCs (`D01`…`D23`) precisam ser confirmados no jogo.
+
+## Conclusão
+
+O addon consegue ler, **direto da memória e sem UE4SS**, o personagem de cada lado, a posição (o lado da tela) e os hits do combo, na versão 2.52.0 do jogo. A leitura não chama código do jogo e se desliga sozinha em outra versão.
+
+O UE4SS foi removido do jogo depois da pesquisa (cópia local em `research/local-ue4ss-*`, fora do git).
 
 ## O que ainda está em aberto
 
 - `IsCounterDamaged`, `IsPunish`, `IsGuardCrash`: falta um teste dirigido, com contra-ataque ligado no treino.
 - Nomes dos DLCs (`D01`…`D23`): só mapear o que for visto no jogo.
-- Conferir no jogo os hits lidos da memória (`*(*(personagem+0x90)+0x7ac)`) contra o contador da tela.
+- Defesa pela memória: o UE4SS mostrou a guarda caindo ao defender (`GetGuard`), mas o campo na memória ainda não foi procurado.
