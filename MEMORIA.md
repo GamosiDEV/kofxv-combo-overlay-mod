@@ -122,7 +122,9 @@ Implementado em 2026-12-02, compilado, com os testes passando (258 C++ e 89 JS),
 
 Primeiro teste no jogo (2026-12-02): tudo certo, menos falsos vermelhos ao repetir botões (ex.: final do 1º combo do Shun'ei). Causa: o hit que chegava atualizava `last_match_`, que também serve de "comando novo depois do último passo"; o hit do golpe anterior no meio da meia-lua invalidava o especial, o jogo soltava o golpe e o overlay só reconhecia um botão repetido depois, que não acertava nada (vermelho "não acertou"). Correção: o acerto atualiza `last_progress_` (só para o tempo de "parou"); botão até 4 quadros antes de completar o comando de um especial vale (`button_early`); hit que chega sem golpe esperando fica de reserva (`reserve_`) para o golpe apertado até 12 quadros depois (`hit_early`): só vale se o hit do próprio golpe não chegar em 1 s ou se os hits voltarem a 0 no último passo (antes completava na hora do botão e o log mostrava "saiu" com hits 3 num combo de 4). Cada combo que sai ou cai vai para o ReShade.log ("Marcação: ...").
 
-Próximo: o usuário testa no Treino (acerto, defesa, combo que cai, troca de lado, troca de personagem, um DLC). Depois, ajustar o que aparecer, e só então lançar a v0.2.0 (`package.sh`, `gh release create`).
+Segundo teste (2026-12-02): lado automático e troca de personagem funcionando; Ash (ASH) conferido. A correção da reserva (`ce1d328`) ainda não foi exercitada no jogo, mas está instalada.
+
+Antigo próximo passo: o usuário testa no Treino (acerto, defesa, combo que cai, troca de lado, troca de personagem, um DLC). Depois, ajustar o que aparecer, e só então lançar a v0.2.0 (`package.sh`, `gh release create`).
 
 ## Lembretes
 

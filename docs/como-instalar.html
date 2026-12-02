@@ -56,7 +56,7 @@ footer { margin-top: 48px; color: var(--mut); font-size: .92rem; }
 <body>
 <main>
 <h1>Como instalar o KOF Combos</h1>
-<p class="sub">Overlay de combos para o The King of Fighters XV. Versão 0.1.0. Funciona no Windows e no Linux (Steam com Proton).</p>
+<p class="sub">Overlay de combos para o The King of Fighters XV. Versão 0.2.0. Funciona no Windows e no Linux (Steam com Proton).</p>
 
 <div class="toc">
 	<strong>Neste guia</strong>
@@ -85,7 +85,7 @@ footer { margin-top: 48px; color: var(--mut); font-size: .92rem; }
 <h2 id="windows">2. Instalar no Windows</h2>
 <ol class="steps">
 	<li>
-		<p><strong>Extraia este pacote.</strong> Se você ainda está com o arquivo <code>.zip</code>, clique nele com o botão direito, escolha <strong>Extrair tudo...</strong> e confirme. Vai aparecer a pasta <span class="path">KOF-Combos-v0.1.0</span>, com a pasta <span class="path">Arquivos do mod</span> dentro.</p>
+		<p><strong>Extraia este pacote.</strong> Se você ainda está com o arquivo <code>.zip</code>, clique nele com o botão direito, escolha <strong>Extrair tudo...</strong> e confirme. Vai aparecer a pasta <span class="path">KOF-Combos-v0.2.0</span>, com a pasta <span class="path">Arquivos do mod</span> dentro.</p>
 	</li>
 	<li>
 		<p><strong>Baixe o ReShade com add-ons.</strong> Entre em <a href="https://reshade.me">reshade.me</a>, desça até a parte de download e clique no botão <strong>Download ReShade ... with full add-on support</strong>. O arquivo baixado se chama algo como <code>ReShade_Setup_6.8.0_Addon.exe</code>.</p>
@@ -163,9 +163,18 @@ footer { margin-top: 48px; color: var(--mut); font-size: .92rem; }
 	<li><kbd>F6</kbd> / <kbd>F7</kbd>: troca o combo dentro da categoria.</li>
 	<li><kbd>F3</kbd>: em combos que aceitam mais de um começo, troca o início.</li>
 	<li><kbd>F4</kbd>: mostra <strong>como executar</strong> (passo a passo), a dica e as notas.</li>
-	<li><kbd>F8</kbd>: se você estiver do lado direito da tela (P2), as setas viram.</li>
+	<li><kbd>F8</kbd>: vira as setas à mão (normalmente elas viram sozinhas, veja abaixo).</li>
 </ul>
-<p>Enquanto você faz o combo no modo Treino, o golpe que você já fez fica <strong style="color:#1f9a52">verde</strong> e o próximo fica com uma borda amarela. Quando o combo sai inteiro, aparece "Saiu!".</p>
+<p>Enquanto você faz o combo no modo Treino, o golpe que você apertou certo fica <strong style="color:#c98a00">amarelo</strong>, e fica <strong style="color:#1f9a52">verde</strong> quando acerta. O próximo fica com uma borda amarela. Quando o combo sai inteiro, aparece "Saiu, acertou tudo!". Se um golpe for defendido ou errar, ele pisca vermelho com "não acertou"; se o combo cair no meio, aparece "o combo caiu".</p>
+
+<h3>Dados da luta</h3>
+<p>Na versão 2.52.0 do jogo, o mod lê da memória do jogo, sem alterar nada, o personagem de cada lado, a posição na tela e os hits do combo. Com isso:</p>
+<ul>
+	<li>o passo só fica verde quando o golpe acerta de verdade;</li>
+	<li>as setas viram sozinhas quando você passa para o outro lado do adversário (se você usar <kbd>F8</kbd>, isso desliga; para voltar, marque a opção no menu);</li>
+	<li>a lista vai sozinha para o personagem que você está jogando.</li>
+</ul>
+<p>Tudo fica em <kbd>Home</kbd> &gt; <strong>Add-ons</strong> &gt; <strong>KOF Combos</strong> &gt; <strong>Dados da luta</strong>. Ali você também diz se é o jogador 1 ou 2. Se aparecer "Não sei quem é o personagem", é um personagem de DLC: escolha quem é na lista <strong>Quem é</strong>, uma vez só, e o mod lembra. Em outra versão do jogo essa leitura se desliga sozinha.</p>
 
 <h3>Modo memória</h3>
 <p>Aperte <kbd>Shift</kbd>+<kbd>F5</kbd>. Leia o combo; quando você acertar o primeiro golpe, a caixa some, para você fazer o resto de cabeça. Ela volta quando você termina, mostrando se saiu ou em que golpe você parou.</p>
@@ -193,7 +202,7 @@ footer { margin-top: 48px; color: var(--mut); font-size: .92rem; }
 		<tr><td><kbd>Shift</kbd>+<kbd>F6</kbd> / <kbd>Shift</kbd>+<kbd>F7</kbd></td><td>personagem</td></tr>
 		<tr><td><kbd>F3</kbd> / <kbd>Shift</kbd>+<kbd>F3</kbd></td><td>opção de início</td></tr>
 		<tr><td><kbd>F4</kbd></td><td>como executar, dica e notas</td></tr>
-		<tr><td><kbd>F8</kbd></td><td>trocar de lado (P1 / P2)</td></tr>
+		<tr><td><kbd>F8</kbd></td><td>trocar de lado à mão (desliga o lado automático)</td></tr>
 		<tr><td><kbd>F9</kbd></td><td>histórico do que você aperta</td></tr>
 		<tr><td><kbd>Shift</kbd>+<kbd>F9</kbd></td><td>configurar os botões</td></tr>
 		<tr><td><kbd>Home</kbd></td><td>menu do ReShade (tecla do próprio ReShade)</td></tr>
@@ -202,7 +211,7 @@ footer { margin-top: 48px; color: var(--mut); font-size: .92rem; }
 
 <h2 id="online">6. Antes de jogar online</h2>
 <div class="warn">
-	<p>O próprio ReShade avisa para não usar a versão com add-ons em jogos online com anti-cheat. O KOF Combos foi feito para o <strong>modo Treino</strong>: ele não lê nem altera a memória do jogo, só desenha por cima da imagem. Mesmo assim, por segurança, <strong>desligue o ReShade antes de jogar online</strong>:</p>
+	<p>O próprio ReShade avisa para não usar a versão com add-ons em jogos online com anti-cheat. O KOF Combos foi feito para o <strong>modo Treino</strong>: ele desenha por cima da imagem e lê da memória do jogo o personagem, o lado e os hits, sem alterar nada. Mesmo assim, ler a memória de um jogo online pode ser visto como trapaça, então <strong>desligue o ReShade antes de jogar online</strong>:</p>
 	<ul>
 		<li>na pasta do jogo, renomeie o <code>dxgi.dll</code> para <code>dxgi.dll.off</code>;</li>
 		<li>para voltar a usar, tire o <code>.off</code> do nome;</li>
@@ -233,8 +242,8 @@ footer { margin-top: 48px; color: var(--mut); font-size: .92rem; }
 		<tr><td>Os passos não ficam verdes.</td><td>
 			<ul>
 				<li>Confira os botões (<kbd>Shift</kbd>+<kbd>F9</kbd>).</li>
-				<li>Confira o lado (<kbd>F8</kbd>): do lado direito da tela, as setas ficam ao contrário.</li>
-				<li>Lembre que o mod confere o que você aperta, não se o golpe acertou.</li>
+				<li>Confira o lado: do lado direito da tela, as setas ficam ao contrário. Em <strong>Dados da luta</strong>, veja se "Virar o combo sozinho" está marcado e se você escolheu o jogador certo (1 ou 2).</li>
+				<li>Ficou amarelo e não verde: o golpe saiu mas não acertou (defendido ou errou).</li>
 			</ul>
 		</td></tr>
 		<tr><td>Não aparecem os combos do guia.</td><td>Confira se o <code>kof-guia.txt</code> está na pasta do jogo, e se "Mostrar os combos do guia" está marcado no menu.</td></tr>

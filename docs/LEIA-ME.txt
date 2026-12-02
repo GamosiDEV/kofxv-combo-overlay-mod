@@ -1,4 +1,4 @@
-KOF Combos v0.1.0 - overlay de combos para o The King of Fighters XV
+KOF Combos v0.2.0 - overlay de combos para o The King of Fighters XV
 =====================================================================
 
 O guia completo, passo a passo, está em "COMO INSTALAR.html"
@@ -17,6 +17,12 @@ O guia completo, passo a passo, está em "COMO INSTALAR.html"
 
 4. Abra o jogo, aperte Shift+F9 para configurar seus botões
    e use F6/F7 para trocar o combo.
+
+Na versão 2.52.0 do jogo, o mod lê da memória (sem alterar nada) o
+personagem, o lado da tela e os hits do combo: o passo só fica verde
+quando o golpe acerta, as setas viram sozinhas e a lista vai para o
+personagem que você está jogando (menu Home > Add-ons > KOF Combos >
+Dados da luta).
 
 Antes de jogar online, renomeie o dxgi.dll da pasta do jogo para
 dxgi.dll.off (e tire o .off para voltar a usar).

@@ -205,7 +205,7 @@ O overlay lê três coisas da memória do jogo, sem alterar nada: o personagem d
 
 Tudo fica em Home > Add-ons > KOF Combos > **Dados da luta**, onde você também escolhe se é o jogador 1 ou 2.
 
-**Quem é cada personagem:** o jogo identifica os personagens por códigos (KYO, IOR...). Oito foram conferidos no jogo (Shun'ei, Meitenkun, Benimaru, Heidern, Isla, Dolores, Terry e Leona). Os outros 31 do elenco base seguem a ordem dos times do jogo, que bate com o guia, mas ainda não foram conferidos: o menu mostra "ainda não conferido" e tem o botão **Está certo** e a lista **Quem é** para corrigir. Os personagens de DLC o overlay não sabe: na primeira vez, ele pede para você escolher quem é, e lembra.
+**Quem é cada personagem:** o jogo identifica os personagens por códigos (KYO, IOR...). Nove foram conferidos no jogo (Shun'ei, Meitenkun, Benimaru, Heidern, Isla, Dolores, Terry, Leona e Ash). Os outros 30 do elenco base seguem a ordem dos times do jogo, que bate com o guia, mas ainda não foram conferidos: o menu mostra "ainda não conferido" e tem o botão **Está certo** e a lista **Quem é** para corrigir. Os personagens de DLC o overlay não sabe: na primeira vez, ele pede para você escolher quem é, e lembra.
 
 Só funciona na versão 2.52.0 do jogo. Em outra versão, a leitura se desliga sozinha e o overlay volta a conferir só os comandos.
 
@@ -247,7 +247,6 @@ As escolhas ficam salvas no `ReShade.ini`, na seção `[KOF_COMBOS]`.
 
 - Testar no Windows (até agora foi testado no Linux, com Proton).
 - Testar dentro do jogo os atalhos configuráveis e o modo memória (versão 0.1.0).
-- Testar no jogo os dados da luta: acerto dos golpes, lado e personagem automáticos.
 - Conferir no jogo os códigos dos personagens que ainda não foram conferidos.
 - Gravar o combo pelo controle: você faz o combo no treino e ele vira notação.
 - Estatísticas por combo guardadas entre sessões.

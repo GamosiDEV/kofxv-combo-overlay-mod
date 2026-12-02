@@ -666,6 +666,7 @@ static void test_characters()
 	EXPECT_EQ(m.lookup(2).name + "/" + std::to_string(m.lookup(2).confirmed), "Shun’ei/1"); // conferido no jogo
 	EXPECT_EQ(m.lookup(7).name + "/" + std::to_string(m.lookup(7).confirmed), "Kyo Kusanagi/0");
 	EXPECT_EQ(m.lookup(13).name, "Krohnen McDougall");
+	EXPECT_EQ(std::to_string(m.lookup(11).confirmed), "1"); // ASH, conferido no jogo
 	EXPECT_EQ(m.lookup(49).name, ""); // DLC: ninguém sabe ainda
 	m.learn("D07", "Rock Howard");
 	EXPECT_EQ(m.lookup(49).name + "/" + std::to_string(m.lookup(49).confirmed), "Rock Howard/1");

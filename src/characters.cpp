@@ -24,7 +24,7 @@ const Base kBase[] = {
 	{"BEN", "Benimaru Nikaido", true}, {"SHU", "Shun\xE2\x80\x99" "ei", true}, {"MTK", "Meitenkun", true},
 	{"HDR", "Heidern", true}, {"ISR", "Isla", true}, {"DLR", "Dolores", true},
 	{"KYO", "Kyo Kusanagi", false}, {"IOR", "Iori Yagami", false}, {"CZR", "Chizuru Kagura", false},
-	{"KKR", "Kukri", false}, {"ASH", "Ash Crimson", false}, {"ERZ", "Elisabeth Blanctorche", false},
+	{"KKR", "Kukri", false}, {"ASH", "Ash Crimson", true}, {"ERZ", "Elisabeth Blanctorche", false},
 	{"CLN", "Krohnen McDougall", false}, {"KLA", "Kula Diamond", false}, {"AGL", "\xC3\x81ngel", false},
 	{"YSR", "Yashiro Nanakase", false}, {"SRM", "Shermie", false}, {"CRS", "Chris", false},
 	{"KDS", "K\xE2\x80\x99", false}, {"MXI", "Maxima", false}, {"WHP", "Whip", false},
