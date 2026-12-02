@@ -135,6 +135,24 @@ Teste da reserva (2026-12-02, build `ce1d328`): 8 de 11 e 1 de 3 no 1º combo do
 
 Pendências: conferir os outros 30 códigos do elenco base; nomes dos DLCs; teste no Windows.
 
+## Roteiro (combinado com o usuário em 2026-12-02)
+
+Prioridades do usuário: qualidade de vida para leigos ("quero muito"; hoje acha o mod "feio, ruim e difícil"); 4 e 5 "excelentes"; 6 importante mas pode esperar pela dificuldade; 3 legal, não essencial; 2 para o final; 1 por último e talvez nem entre; 7 (barra e vida) descartado, porque o mod é só para o Treino.
+
+1. **Qualidade de vida (v0.3.0).** Antes de mexer, o usuário aponta o que incomoda (prints) e aprova um esboço do visual novo.
+   - caixa na tela mais limpa e legível;
+   - menu reorganizado em abas, com linguagem simples e explicações curtas;
+   - busca e favoritos entre os 5.381 combos;
+   - posicionar a caixa arrastando com o mouse;
+   - assistente de primeiro uso (botões → personagem → pronto);
+   - instalação mais simples (script que monta o ReShade no Linux; passo a passo mais curto no Windows).
+2. **Atalhos pelo controle (item 5).** Junto ou logo depois da fase 1, porque mexe no rodapé de atalhos.
+3. **Tempo dos links (item 4):** quadros medidos entre o hit e o botão seguinte. Só o medido; a janela certa de cada link não é publicada, não inventar.
+4. **Defendeu ou errou, contra-ataque e punição (item 6):** pesquisa na memória do jogo.
+5. **Estatísticas guardadas e rotina de treino (item 3).**
+6. **Resistir a patches do jogo (item 2):** procurar os endereços por padrão de código. Se sair um patch antes, isto passa na frente.
+7. **Gravar o combo pelo controle (item 1):** talvez.
+
 ## Lembretes
 
 - Commits em português, terminando com `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Fazer o push depois de cada etapa: o usuário não quer perder nada.
