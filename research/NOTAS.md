@@ -1,0 +1,57 @@
+# Pesquisa: ler acertos e personagem no KOF XV
+
+Objetivo: saber se o overlay consegue ler, sem alterar nada no jogo, (1) se os golpes acertaram e (2) qual personagem cada jogador está usando, e também o lado da tela.
+
+## Ambiente
+
+- KOF XV 2.52.0, Steam (Linux, Proton Experimental), DirectX 11.
+- UE4SS v4.0.0 ([UE4SS-RE/RE-UE4SS](https://github.com/UE4SS-RE/RE-UE4SS)), instalado só para a pesquisa: `dwmapi.dll` + pasta `ue4ss/` em `KOFXV/Binaries/Win64`.
+- Opção de inicialização: `PROTON_LOG=1 WINEDLLOVERRIDES="dwmapi=n,b;dxgi=n,b" %command%`.
+- Só os mods de leitura ligados (`mods.txt`): `KofProbe` (este diretório) e `Keybinds`.
+
+## O que já se sabe
+
+1. **Motor:** Unreal Engine 4.26, build Shipping (`++UE4+Release-4.26` no executável). O UE4SS v4 reconhece o motor e acha `GUObjectArray`, `FName::ToString`, `GNatives` etc. sem configuração.
+2. **A lógica de luta não está nos objetos da Unreal.** O `BP_GameModeBattle_C` (mapa `GameBattle_000TRA`, o Treino) só cuida do visual: câmera, luzes, efeitos e anúncios. Não há personagem, vida nem hits nas propriedades dele.
+3. **O contador de hits da tela não guarda o número.** `UComboCounterWidget` desenha cada dígito como imagem (`Num_0`…`Num_9`, `WidgetSwitcher_num`).
+4. **A ponte entre a luta e a tela é `UBattleHudValueGetter`** (módulo `GameProject`), da qual herdam `UMiddleHUDWidget`, `UTopHUDWidget`, `UBottomHUDWidget` e `UAnnounceYou`. Funções nativas com nome:
+   - `GetCombo(int32& P1, int32& P2, bool& p1vis, bool& p2vis)`
+   - `GetCharacterID(ECharacterID& P1, ECharacterID& P2)` e `GetTeamMemberIDArray(...)`
+   - `IsDuringCombo(bool& p1inCombo, bool& p2inCombo)`, `IsCounterDamaged`, `IsPunish`, `IsGuardCrash`, `IsCritical`, `IsStun`, `IsReversalMove`, `IsSuperCancel`, `IsClimaxCancel`, `IsAdvancedCancel`...
+   - `GetGaugeHP`, `GetGuard`, `GetPowerGauge`, `GetClimaxGauge`, `GetStunPower`, `GetCurrentRound`, `GetBattleTime`...
+5. **Posição dos jogadores:** `AGameModeBattle::GetPlayerActorLocation(EPlayerID)` e `UGamePlayGameInstanceSubsystem::GetPlayerWorldPosition(EPlayerID)`. `EPlayerID`: 0 = Player1, 1 = Player2.
+6. **Personagens:** `ECharacterID` usa códigos de 3 letras (`KYO` = 7, `IOR` = 8, `SHU` = 2, `TRY` = 28...). Os DLCs aparecem como `D01`…`D23`, com nomes ainda **não confirmados**: só mapear o que for visto no jogo.
+7. **UE4SS em Lua:** parâmetros de saída se passam como tabela vazia; depois da chamada, a tabela tem um campo com o nome do parâmetro (`t.P1`).
+
+## Tentativas
+
+- **v1:** despejava as propriedades com valores. Derrubou o jogo ao chamar `GetFullName` num objeto inválido de um widget; `pcall` não protege de acesso inválido à memória. Lição: não ler propriedades de objeto genericamente.
+- **v2:** só gerou a planta das classes (`GenerateSDK`, o mesmo do Ctrl+H). Funcionou, em 0,4 s. Foi daí que vieram os itens 4 a 6.
+- **v3:** chama as funções do item 4 e `GetPlayerActorLocation` 10 vezes por segundo e registra só o que muda. Rodou uns 5 minutos de treino, com 3 duplas de personagens, **sem travar e sem nenhuma função falhando** (438 mudanças registradas). Resultados abaixo.
+
+## Resultados da v3 (2026-12-02)
+
+| O quê | Resultado |
+|---|---|
+| `GetCharacterID` | Certo nas 3 duplas, conferido pelas capturas do jogo: SHU = Shun'ei, ISR = Isla, MTK = Meitenkun, HDR = Heidern, BEN = Benimaru, DLR = Dolores. Fica `NONE` nas telas de carregamento e troca na hora, tanto voltando ao menu quanto pela troca de membros do treino. |
+| `GetCombo` | Conta os hits **dados** por cada lado (P1 = hits do jogador 1 no jogador 2): 1, 2, 3... junto com a queda de vida do adversário, e volta a 0 quando o combo acaba. `p1vis` liga a partir do 2º hit, igual ao contador da tela. |
+| Defesa | Golpe defendido não aumenta `GetCombo`; a guarda (`GetGuard`) de quem defende cai (ex.: 1,000 → 0,940) e depois se recupera. Dá para separar acerto de defesa. |
+| `IsDuringCombo` | Liga no 1º acerto e desliga quando o combo acaba. |
+| `GetGaugeHP` | Vida de 0 a 1, atualizada a cada golpe; o treino recarrega a vida depois. |
+| `GetPlayerActorLocation` | Comparar o X dos dois diz quem está à esquerda; acompanhou as trocas de lado (pulos por cima). |
+| `IsCounterDamaged`, `IsPunish`, `IsGuardCrash` | Nunca ligaram neste teste. Não dá para dizer se não houve contra-ataque, punição e quebra de guarda, ou se as funções significam outra coisa. Falta um teste dirigido. |
+
+Conclusão: **dá para saber se o golpe acertou, o personagem de cada lado e o lado da tela**, chamando as mesmas funções que a tela da luta usa, sem ler a memória da lógica de luta.
+
+## Como levar isso para o overlay (opções)
+
+1. **Ponte pelo UE4SS:** um mod do UE4SS lê essas funções e passa os valores para o addon do ReShade (memória compartilhada). É rápido de fazer, mas o jogador precisa instalar o UE4SS também, com uma instalação a mais e o cuidado de não jogar online com ele.
+2. **Tudo no addon:** o addon acha sozinho os objetos da Unreal (como o UE4SS faz, por padrões de bytes do executável) e chama essas funções. A instalação continua a mesma, mas dá mais trabalho: as funções precisam rodar na thread do jogo, e o ReShade desenha em outra, então é preciso um gancho.
+3. **Ler direto a memória da luta:** desmontar as funções nativas (`execGetCombo`...) para achar onde a SNK guarda os valores e só ler a memória. Sem gancho, mas mais frágil a atualizações do jogo.
+
+## Próximas perguntas
+
+- `GetCombo` bate com o contador da tela? Conta acerto e não conta defesa?
+- `GetCharacterID` muda ao trocar de personagem? Quais IDs têm os DLCs?
+- `GetPlayerActorLocation` permite saber o lado (e trocar as setas sozinho)?
+- Como levar esses dados para o addon do ReShade sem obrigar o jogador a instalar o UE4SS? (Opções: um mod de UE4SS que escreve num arquivo ou memória compartilhada; ou o próprio addon achar e chamar essas funções, como o UE4SS faz.)
