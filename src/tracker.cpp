@@ -160,6 +160,16 @@ std::string describe_steps(const std::vector<Step> &steps)
 	return out;
 }
 
+bool step_needs_hit(const Step &step)
+{
+	for (const std::vector<uint8_t> &option : step.options) {
+		const bool ab = option.size() == 2 && option[0] == kBtnA && option[1] == kBtnB;
+		const bool bc = option.size() == 2 && option[0] == kBtnB && option[1] == kBtnC;
+		if (!ab && !bc) return true;
+	}
+	return false;
+}
+
 void ComboTracker::reset(std::vector<Step> steps)
 {
 	steps_ = std::move(steps);
@@ -168,6 +178,7 @@ void ComboTracker::reset(std::vector<Step> steps)
 	presses_.clear();
 	prev_held_ = 0;
 	last_match_ = -1e18;
+	last_hits_ = -1;
 	reset_counts();
 }
 
@@ -175,18 +186,34 @@ void ComboTracker::reset_counts()
 {
 	attempts_ = completions_ = 0;
 	last_drop_step_ = -1;
+	last_drop_reason_ = DropReason::None;
 	drops_.assign(steps_.size(), 0);
-	current_ = 0;
+	current_ = confirmed_ = 0;
+	pending_since_ = -1.0;
+	finishing_ = false;
 }
 
-void ComboTracker::drop(size_t at)
+void ComboTracker::drop(size_t at, DropReason why)
 {
+	if (at >= steps_.size() && !steps_.empty()) at = steps_.size() - 1;
 	if (at < drops_.size()) drops_[at]++;
 	last_drop_step_ = static_cast<int>(at);
-	current_ = 0;
+	last_drop_reason_ = why;
+	current_ = confirmed_ = 0;
+	pending_since_ = -1.0;
+	finishing_ = false;
 }
 
-ComboTracker::Event ComboTracker::update(char dir, uint8_t held, double now)
+ComboTracker::Event ComboTracker::finish()
+{
+	completions_++;
+	current_ = confirmed_ = 0;
+	pending_since_ = -1.0;
+	finishing_ = false;
+	return Event::Completed;
+}
+
+ComboTracker::Event ComboTracker::update(char dir, uint8_t held, double now, int hits)
 {
 	const uint8_t pressed = static_cast<uint8_t>(held & ~prev_held_);
 	prev_held_ = held;
@@ -203,11 +230,40 @@ ComboTracker::Event ComboTracker::update(char dir, uint8_t held, double now)
 	if (pressed) presses_.push_back({pressed, now});
 	while (!presses_.empty() && presses_.front().time < now - 1000.0) presses_.pop_front();
 
-	if (steps_.empty()) return Event::None;
+	if (steps_.empty()) {
+		last_hits_ = hits;
+		return Event::None;
+	}
+
+	// Hits do jogo: subiu = os golpes apertados acertaram; voltou a 0 no meio = o combo caiu.
+	const int before = last_hits_;
+	last_hits_ = hits;
+	if (hits < 0) {
+		confirmed_ = current_; // sem os dados do jogo, apertou = conta
+		pending_since_ = -1.0;
+		finishing_ = false;
+	} else if (current_ > 0) {
+		if (before >= 0 && hits > before) {
+			confirmed_ = current_;
+			pending_since_ = -1.0;
+			last_match_ = now;
+			if (finishing_) return finish();
+		} else if (before > 0 && hits == 0 && confirmed_ > 0) {
+			drop(confirmed_, DropReason::Broke);
+			return Event::Dropped;
+		}
+		if (pending_since_ >= 0.0 && now - pending_since_ > timing.hit_wait_ms) {
+			drop(confirmed_, DropReason::NoHit);
+			return Event::Dropped;
+		}
+	}
+	if (finishing_) return Event::None; // esperando o último golpe acertar
 
 	Event ev = Event::None;
-	if (current_ > 0 && now - last_match_ > timing.drop_ms) {
-		drop(current_);
+	// Parou de apertar. Com os hits do jogo, enquanto o combo está de pé (hits > 0) não conta o tempo.
+	const bool alive = hits > 0 && confirmed_ == current_;
+	if (current_ > 0 && !alive && now - last_match_ > timing.drop_ms) {
+		drop(current_, DropReason::Stopped);
 		ev = Event::Dropped;
 	}
 
@@ -217,29 +273,41 @@ ComboTracker::Event ComboTracker::update(char dir, uint8_t held, double now)
 
 	if (matches(step, now, pressed != 0)) {
 		if (current_ == 0) attempts_++;
-		current_++;
-		last_match_ = now;
+		pressed_step(step, now);
 		if (current_ == steps_.size()) {
-			completions_++;
-			current_ = 0;
-			return Event::Completed;
+			if (confirmed_ == current_) return finish();
+			finishing_ = true;
 		}
 		return ev == Event::Dropped ? ev : Event::Advanced;
 	}
 
 	// No meio do combo, apertou o primeiro golpe de novo depois de uma pausa: era uma tentativa nova.
 	if (current_ > 0 && pressed && now - last_match_ > frames(timing.restart_gap) && matches(steps_[0], now, true)) {
-		drop(current_);
+		drop(current_, DropReason::Restarted);
 		attempts_++;
-		last_match_ = now;
+		pressed_step(steps_[0], now);
 		if (steps_.size() == 1) {
-			completions_++;
-			return Event::Completed;
+			if (confirmed_ == current_) {
+				finish();
+				return Event::Completed;
+			}
+			finishing_ = true;
 		}
-		current_ = 1;
 		return Event::Dropped;
 	}
 	return ev;
+}
+
+void ComboTracker::pressed_step(const Step &step, double now)
+{
+	current_++;
+	last_match_ = now;
+	if (last_hits_ < 0) confirmed_ = current_;
+	else if (step_needs_hit(step)) {
+		if (pending_since_ < 0.0) pending_since_ = now;
+	} else if (pending_since_ < 0.0) {
+		confirmed_ = current_; // não precisa acertar e nada antes está esperando
+	}
 }
 
 bool ComboTracker::matches(const Step &step, double now, bool pressed_now) const

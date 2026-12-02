@@ -4,6 +4,7 @@
 #include "tracker.hpp"
 #include "library.hpp"
 #include "hotkeys.hpp"
+#include "characters.hpp"
 #include "notation.hpp"
 
 #include <cstdio>
@@ -250,13 +251,14 @@ static void test_inputs()
 struct Sim {
 	kofc::ComboTracker t;
 	double now = 0;
+	int hits = -1; // hits do jogo (-1 = sem os dados do jogo)
 	std::string events;
 	explicit Sim(const char *notation) { t.reset(kofc::build_steps(kofc::tokenize(notation))); }
 	// segura a direção e os botões por n quadros
 	Sim &in(char dir, uint8_t buttons, int n = 1)
 	{
 		for (int i = 0; i < n; ++i) {
-			const auto e = t.update(dir, buttons, now);
+			const auto e = t.update(dir, buttons, now, hits);
 			if (e == kofc::ComboTracker::Event::Advanced) events += 'a';
 			if (e == kofc::ComboTracker::Event::Completed) events += 'C';
 			if (e == kofc::ComboTracker::Event::Dropped) events += 'D';
@@ -369,6 +371,84 @@ static void test_tracker()
 		Sim s("run df + A");
 		s.in('5', 0, 2).in('6', 0, 2).in('5', 0, 2).in('6', 0, 3).in('3', A, 2);
 		EXPECT_EQ(s.events, "aC");
+	}
+
+	// Com os hits do jogo: o passo só fica verde quando o golpe acerta
+	using R = ComboTracker::DropReason;
+	auto conf = [](const Sim &s) { return std::to_string(s.t.current()) + "/" + std::to_string(s.t.confirmed()); };
+	{ // acertou tudo: apertado -> confirmado; completa só quando o último acerta
+		Sim s("2B 2A");
+		s.hits = 0;
+		s.in('5', 0, 3).in('2', B, 2);
+		EXPECT_EQ(conf(s), "1/0"); // apertado, ainda sem acerto
+		s.hits = 1;
+		s.in('2', 0, 3);
+		EXPECT_EQ(conf(s), "1/1");
+		s.in('2', A, 2).in('2', 0, 3);
+		EXPECT_EQ(s.events, "aa");
+		EXPECT_EQ(conf(s), "2/1");
+		s.hits = 2;
+		s.in('5', 0, 2);
+		EXPECT_EQ(s.events, "aaC");
+		EXPECT_EQ(std::to_string(s.t.completions()), "1");
+	}
+	{ // não acertou (defendeu ou errou)
+		Sim s("2B 2A");
+		s.hits = 0;
+		s.in('2', B, 2).in('5', 0, 70);
+		EXPECT_EQ(s.events, "aD");
+		EXPECT_EQ(std::to_string(s.t.last_drop_step()), "0");
+		EXPECT_EQ(std::to_string(s.t.last_drop_reason() == R::NoHit), "1");
+	}
+	{ // o combo caiu: os hits voltaram a 0 antes do próximo golpe
+		Sim s("2B 2A");
+		s.hits = 0;
+		s.in('2', B, 2);
+		s.hits = 1;
+		s.in('5', 0, 10);
+		s.hits = 0;
+		s.in('5', 0, 2);
+		EXPECT_EQ(s.events, "aD");
+		EXPECT_EQ(std::to_string(s.t.last_drop_step()), "1");
+		EXPECT_EQ(std::to_string(s.t.last_drop_reason() == R::Broke), "1");
+	}
+	{ // com o combo de pé (hits > 0), demorar não derruba
+		Sim s("2B 2A");
+		s.hits = 0;
+		s.in('2', B, 2);
+		s.hits = 1;
+		s.in('5', 0, 120).in('2', A, 2);
+		s.hits = 2;
+		s.in('5', 0, 2);
+		EXPECT_EQ(s.events, "aaC");
+	}
+	{ // o último golpe não acertou: não completa
+		Sim s("2B 2A");
+		s.hits = 0;
+		s.in('2', B, 2);
+		s.hits = 1;
+		s.in('2', 0, 3).in('2', A, 2).in('5', 0, 70);
+		EXPECT_EQ(s.events, "aaD");
+		EXPECT_EQ(std::to_string(s.t.last_drop_step()) + std::to_string(s.t.last_drop_reason() == R::NoHit), "11");
+		EXPECT_EQ(std::to_string(s.t.completions()), "0");
+	}
+	{ // correr não precisa acertar; AB e BC também não
+		Sim s("run df + A");
+		s.hits = 0;
+		s.in('5', 0, 2).in('6', 0, 2).in('5', 0, 2).in('6', 0, 3);
+		EXPECT_EQ(conf(s), "1/1");
+		s.in('3', A, 2);
+		s.hits = 1;
+		s.in('5', 0, 2);
+		EXPECT_EQ(s.events, "aaC");
+		EXPECT_EQ(std::to_string(step_needs_hit(build_steps(tokenize("BC"))[0])) + std::to_string(step_needs_hit(build_steps(tokenize("AB"))[0])) +
+				std::to_string(step_needs_hit(build_steps(tokenize("CD"))[0])),
+			"001");
+	}
+	{ // sem os dados do jogo continua como antes
+		Sim s("2B 2A");
+		s.in('2', B, 2);
+		EXPECT_EQ(conf(s), "1/1");
 	}
 }
 
@@ -516,6 +596,48 @@ static void test_hotkeys()
 	EXPECT_EQ(hotkey_label(Hotkey{}, ""), "nenhum");
 }
 
+// Personagens: código do jogo -> nome do guia
+static void test_characters()
+{
+	using namespace kofc;
+	EXPECT_EQ(std::string(chara_code(7)), "KYO");
+	EXPECT_EQ(std::string(chara_code(49)), "D07");
+	EXPECT_EQ(std::to_string(chara_code(0) == nullptr) + std::to_string(chara_code(68) == nullptr), "11");
+	CharaMap m;
+	EXPECT_EQ(m.lookup(2).name + "/" + std::to_string(m.lookup(2).confirmed), "Shun’ei/1"); // conferido no jogo
+	EXPECT_EQ(m.lookup(7).name + "/" + std::to_string(m.lookup(7).confirmed), "Kyo Kusanagi/0");
+	EXPECT_EQ(m.lookup(13).name, "Krohnen McDougall");
+	EXPECT_EQ(m.lookup(49).name, ""); // DLC: ninguém sabe ainda
+	m.learn("D07", "Rock Howard");
+	EXPECT_EQ(m.lookup(49).name + "/" + std::to_string(m.lookup(49).confirmed), "Rock Howard/1");
+	m.learn("KYO", "Kyo Kusanagi"); // confirmar um pronto
+	EXPECT_EQ(std::to_string(m.lookup(7).confirmed), "1");
+	EXPECT_EQ(m.to_string(), "D07:Rock Howard|KYO:Kyo Kusanagi");
+	const CharaMap back = CharaMap::from_string(m.to_string());
+	EXPECT_EQ(back.to_string(), m.to_string());
+	EXPECT_EQ(CharaMap::from_string("XYZ:Nada|D01: Gato |:x|D02:").to_string(), "D01:Gato");
+	m.learn("D07", ""); // esquecer
+	EXPECT_EQ(m.lookup(49).name, "");
+
+	// Os 39 do elenco base existem no guia gerado (nenhum nome digitado errado)
+	std::ifstream in(KOFC_GUIDE_FILE, std::ios::binary);
+	if (!in) return;
+	std::stringstream buf;
+	buf << in.rdbuf();
+	const ComboFile f = parse_combo_file(buf.str());
+	int missing = 0;
+	for (int id = 1; id <= 39; ++id) {
+		const std::string name = CharaMap().lookup(id).name;
+		bool found = false;
+		for (const auto &c : f.characters) found = found || c.name == name;
+		if (!found) {
+			++missing;
+			std::printf("  nome do elenco base fora do guia: %s\n", name.c_str());
+		}
+	}
+	EXPECT_EQ(std::to_string(missing), "0");
+}
+
 int main()
 {
 	test_shared_cases();
@@ -529,6 +651,7 @@ int main()
 	test_library();
 	test_guide_file();
 	test_hotkeys();
+	test_characters();
 	std::printf("%d de %d verificações passaram\n", g_total - g_failed, g_total);
 	return g_failed == 0 ? 0 : 1;
 }

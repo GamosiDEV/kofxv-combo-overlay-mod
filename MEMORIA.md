@@ -60,6 +60,7 @@ Overlay de combos para o **The King of Fighters XV**, feito como **addon do ReSh
 | `tracker.*` | Marcação dos passos: `build_steps` (combo → passos) e `ComboTracker` (folgas aproximadas em `TrackerTiming`). |
 | `hotkeys.*` | 14 ações com atalho configurável (`Key...` no `.ini`, formato "vk ctrl shift alt"). |
 | `gamestate.*` | Leitura da luta direto da memória (veja "Pesquisa"). Windows apenas. |
+| `characters.*` | Código do jogo (`ECharacterID`) → nome do guia. `CharaMap`: 39 do elenco base prontos (8 conferidos, `confirmed`), DLCs e correções aprendidos pelo menu (`CharacterMap=D07:Nome\|KYO:Nome` no `.ini`). |
 | `addon.cpp` | O addon: desenho em linhas (`Row`, `draw_rows`), a caixa presa pelo canto superior esquerdo (`PanelLeft`/`PanelTop`), o menu na aba Add-ons, o editor dentro do jogo, a calibração dos botões (Shift+F9), o modo memória, os atalhos e o diagnóstico `GameDiagnostics=1`. |
 
 Fora do `src/`:
@@ -112,30 +113,14 @@ Executável 2.52.0: `TimeDateStamp` 0x6a7dc969, `SizeOfImage` 0x58f4000, base 0x
 - Funções da Unreal úteis, se um dia voltar ao UE4SS: `UBattleHudValueGetter` (GetCombo, GetCharacterID, IsDuringCombo, GetGuard, GetGaugeHP...) e `AGameModeBattle::GetPlayerActorLocation`. Em Lua, um parâmetro de saída é uma tabela vazia, e depois da chamada ela tem um campo com o nome do parâmetro.
 - Ainda em aberto: como saber pela memória que o golpe foi defendido (pelo UE4SS, a guarda cai), e se contra-ataque, punição e quebra de guarda funcionam.
 
-## Tarefa em andamento: integrar os dados da luta no overlay
+## Tarefa em andamento: dados da luta no overlay (feito, falta o teste no jogo)
 
-O usuário aprovou ("Sim, integra"). Plano:
+Implementado em 2026-12-02, compilado, com os testes passando (258 C++ e 89 JS), e instalado na pasta do jogo:
+1. `src/characters.*`: código → nome. Base 1..39 na ordem dos times (grupos de 3 batem 1 a 1 com o guia: ERZ = Elisabeth, KKR = Kukri, CLN = Krohnen, KOD = King of Dinosaurs, AGL = Ángel, MRY = Blue Mary, KDS = K’). Teste garante que os 39 nomes existem no `kof-guia.txt`.
+2. `tracker.*`: `update(dir, held, now, hits)`. `confirmed()` ≤ `current()`; `DropReason` {Stopped, Restarted, NoHit, Broke}; `hit_wait_ms` 1000. Com hits > 0 e tudo confirmado, o tempo de 1,5 s não derruba. `step_needs_hit` é falso para passo só de direção, AB e BC. Uma subida de hits confirma todos os passos apertados até ali (um golpe de vários hits pode confirmar o seguinte antes da hora; aceito).
+3. `addon.cpp`: `update_game()` lê a memória a cada quadro. Lado automático com folga de 1 unidade. F8 ou a caixa do lado desligam o automático. A lista troca quando o personagem detectado muda (`detected_id` volta a 0 fora da luta, então cada luta aplica de novo). Passo amarelo = apertado sem acerto (`kTokPressed`). Seção "Dados da luta" no menu. Chaves novas no `.ini`: `UseGameData`, `Player` (1/2), `AutoSide`, `AutoCharacter`, `CharacterMap`. O cabeçalho da caixa mostra "lado esquerdo/direito" em vez de P1/P2.
 
-1. **Personagem automático:** tabela código → nome do guia, num módulo portátil novo (por exemplo `src/characters.*`, com testes).
-   - Entram direto os oito conferidos: SHU → "Shun’ei" (com apóstrofo curvo), MTK → Meitenkun, BEN → "Benimaru Nikaido", HDR → Heidern, ISR → Isla, DLR → Dolores, TRY → "Terry Bogard", LEO → "Leona Heidern".
-   - Códigos de abreviação óbvia (KYO, IOR, ADY, JOE, RYO, RBT, YRI, MAI, ATN, KNG, RLF, CLK, ANT, VNS, LUO, WHP, MXI, RMN, YSR, SRM, CRS, KLA, ASH, CZR, KDS = K’...) podem entrar, avisando o usuário de que não foram conferidos.
-   - Os ambíguos (CLN, KKR, ERZ, KOD, AGL, MRY, MBS, LBS, CMM e D01–D23) o overlay pergunta uma vez quando aparecerem e lembra, numa chave como `CharacterMap=D07=Nome;...` no `.ini`. Também deve dar para corrigir qualquer associação pelo menu.
-   - Os nomes do guia estão nos cabeçalhos `[...]` do `combos/kof-guia.txt` (61 lutadores).
-   - Trocar o personagem da caixa só quando o personagem detectado mudar, mantendo a categoria.
-2. **Passo verde só quando o golpe acerta** (`tracker.*`, com testes). O `update` recebe os hits do jogo, ou -1 quando o valor não é conhecido.
-   - Passo apertado certo e ainda sem acerto: "apertado".
-   - Os hits subiram depois do botão: "confirmado" (verde).
-   - Sem acerto em cerca de 1 s: falha "não acertou (defendeu ou errou)".
-   - Os hits voltaram a 0 no meio do combo: "o combo caiu".
-   - Sem dados do jogo, o comportamento continua o de hoje.
-3. **Lado automático:** espelhado = X do jogador "eu" > X do adversário, com uma folga de cerca de 1 unidade para não piscar.
-   - Opção "Eu sou o jogador 1 / 2" (padrão 1).
-   - O F8 vira ajuste manual e desliga o automático. O automático volta a ser ligado pelo menu.
-4. **Menu:** seção "Dados da luta", com:
-   - a situação (versão do jogo conferida, dentro ou fora da luta);
-   - as opções automáticas;
-   - o personagem detectado e a correção da associação.
-5. **Fechar a etapa:** compilar, instalar no jogo, pedir um teste ao usuário, atualizar o README e este arquivo, fazer o commit e o push. Uma nova versão (v0.2.0) só sai depois do teste no jogo.
+Próximo: o usuário testa no Treino (acerto, defesa, combo que cai, troca de lado, troca de personagem, um DLC). Depois, ajustar o que aparecer, e só então lançar a v0.2.0 (`package.sh`, `gh release create`).
 
 ## Lembretes
 

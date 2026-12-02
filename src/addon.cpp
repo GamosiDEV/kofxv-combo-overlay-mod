@@ -28,6 +28,7 @@
 #include "library.hpp"
 #include "hotkeys.hpp"
 #include "gamestate.hpp"
+#include "characters.hpp"
 
 extern "C" __declspec(dllexport) const char *NAME = "KOF Combos";
 extern "C" __declspec(dllexport) const char *DESCRIPTION =
@@ -91,6 +92,16 @@ struct State {
 	std::string game_diag_key;
 	ULONGLONG game_diag_last = 0;
 
+	// Dados da luta lidos da memória do jogo (só leitura): personagem, lado da tela e hits
+	bool game_data = true;
+	int player = 0;             // 0 = jogador 1, 1 = jogador 2
+	bool auto_side = true;      // vira o combo sozinho; F8 desliga
+	bool auto_character = true; // troca a lista para o personagem que está jogando
+	kofc::CharaMap chara_map;   // quem é cada código (DLCs e correções)
+	kofc_game::Snapshot game;
+	int detected_id = 0; // personagem do jogo já aplicado na lista (0 = ainda não)
+	int unknown_id = 0;  // personagem do jogo que não sei quem é
+
 	bool config_loaded = false;
 	bool visible = true;
 	bool mirrored = false;
@@ -112,6 +123,7 @@ struct State {
 	std::string tracker_key; // combo que o tracker está seguindo
 	int flash = 0;           // 1 = completou, 2 = caiu
 	int flash_step = -1;
+	kofc::ComboTracker::DropReason flash_reason = kofc::ComboTracker::DropReason::None;
 	ULONGLONG flash_until = 0;
 };
 
@@ -258,6 +270,11 @@ void save_config()
 	reshade::set_config_value(nullptr, kSection, "TrackSteps", g.track);
 	reshade::set_config_value(nullptr, kSection, "Buttons", g.mapping.to_string().c_str());
 	reshade::set_config_value(nullptr, kSection, "KeyboardDirections", g.kbd.to_string().c_str());
+	reshade::set_config_value(nullptr, kSection, "UseGameData", g.game_data);
+	reshade::set_config_value(nullptr, kSection, "Player", g.player + 1);
+	reshade::set_config_value(nullptr, kSection, "AutoSide", g.auto_side);
+	reshade::set_config_value(nullptr, kSection, "AutoCharacter", g.auto_character);
+	reshade::set_config_value(nullptr, kSection, "CharacterMap", g.chara_map.to_string().c_str());
 }
 
 void load_config()
@@ -281,7 +298,7 @@ void load_config()
 	// Valores com vírgula viram lista no ReShade.ini e voltam com os itens separados por '\0':
 	// junta de novo com vírgula (assim a configuração gravada no formato antigo continua valendo).
 	auto read_text = [](const char *key, std::string &out) {
-		char text[512] = {};
+		char text[4096] = {};
 		size_t n = sizeof(text);
 		if (!reshade::get_config_value(nullptr, kSection, key, text, &n)) return false;
 		n = std::min(n, sizeof(text));
@@ -314,6 +331,13 @@ void load_config()
 	if (read_text("ComboName", text)) g.wanted_combo_name = text;
 	if (read_text("Buttons", text)) g.mapping = kofc::ButtonMapping::from_string(text);
 	if (read_text("KeyboardDirections", text)) g.kbd = kofc::KeyboardDirections::from_string(text);
+	reshade::get_config_value(nullptr, kSection, "UseGameData", g.game_data);
+	int player = g.player + 1;
+	reshade::get_config_value(nullptr, kSection, "Player", player);
+	g.player = player == 2 ? 1 : 0;
+	reshade::get_config_value(nullptr, kSection, "AutoSide", g.auto_side);
+	reshade::get_config_value(nullptr, kSection, "AutoCharacter", g.auto_character);
+	if (read_text("CharacterMap", text)) g.chara_map = kofc::CharaMap::from_string(text);
 	g.scale = std::clamp(g.scale, 0.4f, 3.0f);
 	g.opacity = std::clamp(g.opacity, 0.0f, 1.0f);
 	g.pos_x = std::clamp(g.pos_x, 0.0f, 1.0f);
@@ -745,7 +769,7 @@ void handle_keys(reshade::api::effect_runtime *rt)
 	bool changed = false;
 	if (hotkey_pressed(rt, A::ToggleVisible)) { g.visible = !g.visible; changed = true; }
 	if (hotkey_pressed(rt, A::ToggleMemory)) { g.memory = !g.memory; changed = true; }
-	if (hotkey_pressed(rt, A::Mirror)) { g.mirrored = !g.mirrored; changed = true; }
+	if (hotkey_pressed(rt, A::Mirror)) { g.mirrored = !g.mirrored; g.auto_side = false; changed = true; }
 	if (hotkey_pressed(rt, A::PrevCombo)) { step_combo(-1); changed = true; }
 	if (hotkey_pressed(rt, A::NextCombo)) { step_combo(+1); changed = true; }
 	if (hotkey_pressed(rt, A::PrevCategory)) { step_category(-1); changed = true; }
@@ -953,12 +977,13 @@ ImVec2 flow(std::vector<Group> &groups, float s, float max_w)
 }
 
 // Estado de cada parte da notação na marcação dos passos.
-enum : uint8_t { kTokNone = 0, kTokDone, kTokCurrent, kTokDropped, kTokCompleted };
+enum : uint8_t { kTokNone = 0, kTokDone, kTokCurrent, kTokDropped, kTokCompleted, kTokPressed };
 
 void draw_pieces(ImDrawList *dl, const std::vector<Group> &groups, ImVec2 origin, float s, const std::vector<uint8_t> *states = nullptr)
 {
 	const float line_h = s * 1.12f;
-	// Fundo dos passos (feito = verde, próximo = borda amarela, onde caiu = vermelho), antes das peças.
+	// Fundo dos passos (acertou = verde, apertado esperando acertar = amarelo, próximo = borda amarela,
+	// onde caiu = vermelho), antes das peças.
 	if (states != nullptr) {
 		for (const Group &g : groups) {
 			for (size_t i = 0; i < g.size(); ++i) {
@@ -972,6 +997,7 @@ void draw_pieces(ImDrawList *dl, const std::vector<Group> &groups, ImVec2 origin
 				if (st == kTokDone) dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), IM_COL32(83, 208, 140, 70), s * 0.15f, 0);
 				else if (st == kTokCompleted) dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), IM_COL32(83, 208, 140, 150), s * 0.15f, 0);
 				else if (st == kTokDropped) dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), IM_COL32(255, 90, 90, 130), s * 0.15f, 0);
+				else if (st == kTokPressed) dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), IM_COL32(255, 196, 64, 90), s * 0.15f, 0);
 				else if (st == kTokCurrent) {
 					dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), IM_COL32(255, 196, 64, 40), s * 0.15f, 0);
 					dl->AddLine(ImVec2(x0, y1), ImVec2(x1, y1), kAccent, s * 0.07f);
@@ -1201,6 +1227,66 @@ void add_details(std::vector<Row> &rows, const kofc::Combo &co, const ResolvedCo
 	}
 }
 
+// ---------------------------------------------------------------- dados da luta
+
+bool game_live() { return g.game_data && g.game.supported && g.game.in_battle; }
+
+int find_character(const std::string &name)
+{
+	auto lower = [](std::string t) { for (char &c : t) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a'); return t; };
+	for (size_t i = 0; i < g.lib.size(); ++i)
+		if (lower(g.lib[i].name) == lower(name)) return static_cast<int>(i);
+	return -1;
+}
+
+// "Kyo Kusanagi", ou o código do jogo quando não sei quem é
+std::string chara_label(int id)
+{
+	const std::string name = g.chara_map.lookup(id).name;
+	if (!name.empty()) return name;
+	const char *code = kofc::chara_code(id);
+	return code != nullptr ? code : "-";
+}
+
+// Leva a lista para o personagem que está jogando (mantém a categoria de barras).
+void apply_detected_character()
+{
+	const kofc::CharaMap::Result r = g.chara_map.lookup(g.detected_id);
+	g.unknown_id = r.name.empty() ? g.detected_id : 0;
+	if (r.name.empty() || !g.auto_character) return;
+	const int idx = find_character(r.name);
+	if (idx < 0 || idx == g.character) return;
+	select_by_names(r.name, current_category_label(), std::string(), std::string(), 0);
+	save_config();
+}
+
+void update_game()
+{
+	if (!g.game_data) {
+		g.game = kofc_game::Snapshot();
+		g.detected_id = g.unknown_id = 0;
+		return;
+	}
+	g.game = kofc_game::read();
+	if (!g.game.supported || !g.game.in_battle) {
+		g.detected_id = 0; // na próxima luta aplica de novo
+		return;
+	}
+	const int me = g.player, op = 1 - g.player;
+	if (g.auto_side) {
+		// O combo é escrito virado para a direita: à direita do adversário, espelha. Folga de 1 unidade.
+		const float d = g.game.x[me] - g.game.x[op];
+		if (d > 1.0f) g.mirrored = true;
+		else if (d < -1.0f) g.mirrored = false;
+	}
+	const int id = g.game.chara_id[me];
+	if (id <= 0) g.detected_id = 0;
+	else if (id != g.detected_id && !g.lib.empty()) {
+		g.detected_id = id;
+		apply_detected_character();
+	}
+}
+
 void on_overlay(reshade::api::effect_runtime *rt)
 {
 	if (!g.config_loaded) {
@@ -1210,6 +1296,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	poll_file(false);
 	update_key_capture(rt);
 	handle_keys(rt);
+	update_game();
 
 	// Pesquisa: o que dá para ler da luta (só leitura de memória)
 	if (g.game_diag && GetTickCount64() - g.game_diag_last >= 250) {
@@ -1255,14 +1342,17 @@ void on_overlay(reshade::api::effect_runtime *rt)
 		if (tracking) {
 			// O combo é escrito com o personagem virado para a direita: do lado P2, frente é a esquerda da tela.
 			const char relative = g.mirrored ? kofc::mirror_digits(std::string(1, dir))[0] : dir;
-			const auto ev = g.tracker.update(relative, buttons, t);
+			// Com os dados do jogo, o passo só fica verde quando o golpe acerta.
+			const int hits = game_live() && g.game.combo_known ? g.game.combo[g.player] : -1;
+			const auto ev = g.tracker.update(relative, buttons, t, hits);
 			if (ev == kofc::ComboTracker::Event::Completed) {
 				g.flash = 1;
 				g.flash_until = GetTickCount64() + 900;
 			} else if (ev == kofc::ComboTracker::Event::Dropped) {
 				g.flash = 2;
 				g.flash_step = g.tracker.last_drop_step();
-				g.flash_until = GetTickCount64() + 900;
+				g.flash_reason = g.tracker.last_drop_reason();
+				g.flash_until = GetTickCount64() + 1200;
 			}
 		}
 	}
@@ -1299,7 +1389,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 			right = (cat.empty() ? std::string("Todos") : cat) + "  " + std::to_string(clamp_index(g.combo, static_cast<int>(total)) + 1) + "/" + std::to_string(total);
 		}
 		if (g.memory) right += std::string(right.empty() ? "" : "   ") + "memória";
-		right += std::string(right.empty() ? "" : "   ") + (g.mirrored ? "P2" : "P1");
+		right += std::string(right.empty() ? "" : "   ") + (g.mirrored ? "lado direito" : "lado esquerdo");
 		{
 			Row r;
 			const ImVec2 tsz = measure(title.c_str(), small), rsz = measure(right.c_str(), small);
@@ -1323,7 +1413,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 				const bool flashing = g.flash != 0 && GetTickCount64() < g.flash_until;
 				const auto &steps = g.tracker.steps();
 				for (size_t k = 0; k < steps.size(); ++k) {
-					uint8_t v = k < g.tracker.current() ? kTokDone : k == g.tracker.current() ? kTokCurrent : kTokNone;
+					uint8_t v = k < g.tracker.confirmed() ? kTokDone : k < g.tracker.current() ? kTokPressed : k == g.tracker.current() ? kTokCurrent : kTokNone;
 					if (flashing && g.flash == 1) v = kTokCompleted;
 					if (flashing && g.flash == 2 && static_cast<int>(k) == g.flash_step) v = kTokDropped;
 					for (int t = steps[k].first_token; t <= steps[k].last_token; ++t)
@@ -1331,8 +1421,16 @@ void on_overlay(reshade::api::effect_runtime *rt)
 				}
 				if (g.tracker.attempts() > 0)
 					track_line = "Completos: " + std::to_string(g.tracker.completions()) + " de " + std::to_string(g.tracker.attempts());
-				if (flashing && g.flash == 1) track_line = "Saiu! " + track_line;
-				if (flashing && g.flash == 2) track_line = "Parou no passo " + std::to_string(g.flash_step + 1) + ".  " + track_line;
+				if (flashing && g.flash == 1) track_line = (g.tracker.using_hits() ? "Saiu, acertou tudo!  " : "Saiu!  ") + track_line;
+				if (flashing && g.flash == 2) {
+					using R = kofc::ComboTracker::DropReason;
+					const std::string n = std::to_string(g.flash_step + 1);
+					std::string why = "Parou no passo " + n + ".";
+					if (g.flash_reason == R::NoHit) why = "O passo " + n + " não acertou (defendeu ou errou).";
+					else if (g.flash_reason == R::Broke) why = "O combo caiu no passo " + n + ".";
+					else if (g.flash_reason == R::Restarted) why = "Recomeçou (parou no passo " + n + ").";
+					track_line = why + "  " + track_line;
+				}
 			}
 			Row body_row;
 			body_row.w = body.x;
@@ -1380,6 +1478,9 @@ void on_overlay(reshade::api::effect_runtime *rt)
 			if (g.file.problems.size() > 1) warn += " (+" + std::to_string(g.file.problems.size() - 1) + ")";
 		}
 		if (!warn.empty()) rows.push_back(text_row(warn, small, kWarn, max_body, gap * 0.5f));
+		if (g.unknown_id != 0 && game_live())
+			rows.push_back(text_row(std::string("Não sei quem é o personagem ") + kofc::chara_code(g.unknown_id) +
+				" do jogo. Diga no menu: Home > Add-ons > KOF Combos > Dados da luta.", tiny, kWarn, max_body, gap * 0.5f));
 		if (g.memory && g.mapping.entries.empty())
 			rows.push_back(text_row("Modo memória precisa dos botões configurados (" + key_label(kofc::Action::Calibrate) + ").", small, kWarn, max_body, gap * 0.5f));
 		else if (g.memory && co != nullptr && g.tracker.current() == 0)
@@ -1949,6 +2050,89 @@ void draw_controls_settings(reshade::api::effect_runtime *rt)
 
 // ---------------------------------------------------------------- aba "Add-ons" do menu do ReShade
 
+// Seção "Dados da luta": o que o addon lê do jogo e quem é cada personagem.
+bool draw_game_settings()
+{
+	const ImVec4 warn(1.0f, 0.5f, 0.5f, 1.0f);
+	bool changed = false;
+	if (ImGui::Checkbox("Ler os dados da luta (personagem, lado da tela e se o golpe acertou)", &g.game_data)) {
+		g.detected_id = 0;
+		changed = true;
+	}
+	if (!g.game_data) {
+		ImGui::TextDisabled("Desligado: a marcação só confere os comandos, e o lado e o personagem você escolhe à mão.");
+		return changed;
+	}
+	if (!g.game.supported) {
+		ImGui::TextColored(warn, "Esta versão do jogo não é a que foi conferida (2.52.0). A leitura fica desligada para não mostrar nada errado.");
+		return changed;
+	}
+	if (!g.game.in_battle) ImGui::TextDisabled("Fora da luta. Entre no modo Treino para ver os dados.");
+	else {
+		ImGui::Text("Jogador 1: %s     Jogador 2: %s", chara_label(g.game.chara_id[0]).c_str(), chara_label(g.game.chara_id[1]).c_str());
+		if (g.game.combo_known) ImGui::Text("Hits do combo agora: %d (jogador 1)   %d (jogador 2)", g.game.combo[0], g.game.combo[1]);
+		else ImGui::TextColored(warn, "Não consegui ler os hits: a marcação só confere os comandos.");
+	}
+
+	ImGui::TextUnformatted("Eu sou o:");
+	ImGui::SameLine(0.0f, -1.0f);
+	int player = g.player;
+	ImGui::RadioButton("Jogador 1", &player, 0);
+	ImGui::SameLine(0.0f, -1.0f);
+	ImGui::RadioButton("Jogador 2", &player, 1);
+	if (player != g.player) {
+		g.player = player;
+		g.detected_id = 0;
+		changed = true;
+	}
+	changed |= ImGui::Checkbox("Virar o combo sozinho conforme o lado da tela", &g.auto_side);
+	if (!g.auto_side) ImGui::TextDisabled("Desligado (usar %s ou a caixa do lado desliga). Marque para voltar ao automático.", key_label(kofc::Action::Mirror).c_str());
+	if (ImGui::Checkbox("Mostrar os combos do personagem que estou jogando", &g.auto_character)) {
+		g.detected_id = 0;
+		changed = true;
+	}
+
+	// Quem é o personagem detectado (DLCs a pessoa diz uma vez; os outros dá para conferir ou corrigir)
+	const int id = g.game.in_battle ? g.game.chara_id[g.player] : 0;
+	const char *code = kofc::chara_code(id);
+	if (code != nullptr) {
+		const kofc::CharaMap::Result r = g.chara_map.lookup(id);
+		if (r.name.empty()) ImGui::TextColored(warn, "Não sei quem é o personagem %s do jogo. Escolha abaixo quem é (fica salvo):", code);
+		else if (!r.confirmed) {
+			ImGui::TextWrapped("Personagem do jogo %s = %s (pela ordem dos times; ainda não conferido).", code, r.name.c_str());
+			ImGui::SameLine(0.0f, -1.0f);
+			if (ImGui::SmallButton("Está certo")) {
+				g.chara_map.learn(code, r.name);
+				changed = true;
+			}
+		} else ImGui::Text("Personagem do jogo %s = %s", code, r.name.c_str());
+		if (ImGui::BeginCombo("Quem é###whois", r.name.empty() ? "escolha..." : r.name.c_str(), 0)) {
+			for (size_t i = 0; i < g.lib.size(); ++i) {
+				ImGui::PushID(static_cast<int>(i));
+				if (ImGui::Selectable(g.lib[i].name.c_str(), g.lib[i].name == r.name, 0, ImVec2(0, 0))) {
+					g.chara_map.learn(code, g.lib[i].name);
+					g.detected_id = 0; // aplica de novo
+					changed = true;
+				}
+				ImGui::PopID();
+			}
+			ImGui::EndCombo();
+		}
+		bool learned = false;
+		for (const auto &l : g.chara_map.learned()) learned = learned || l.first == code;
+		if (learned) {
+			ImGui::SameLine(0.0f, -1.0f);
+			if (ImGui::SmallButton("Esquecer")) {
+				g.chara_map.learn(code, std::string());
+				g.detected_id = 0;
+				changed = true;
+			}
+		}
+	}
+	ImGui::TextDisabled("Tudo lido da memória do jogo, sem alterar nada. Use no Treino e offline, não em partidas online.");
+	return changed;
+}
+
 void on_settings(reshade::api::effect_runtime *rt)
 {
 	bool changed = false;
@@ -1989,7 +2173,11 @@ void on_settings(reshade::api::effect_runtime *rt)
 
 	ImGui::Separator();
 	changed |= ImGui::Checkbox(("Mostrar na tela (" + key_label(kofc::Action::ToggleVisible) + ")###vis").c_str(), &g.visible);
-	changed |= ImGui::Checkbox(("Estou do lado direito, P2 (" + key_label(kofc::Action::Mirror) + ")###mirror").c_str(), &g.mirrored);
+	if (ImGui::Checkbox(("Estou do lado direito da tela (" + key_label(kofc::Action::Mirror) + ")###mirror").c_str(), &g.mirrored)) {
+		g.auto_side = false; // escolheu à mão
+		changed = true;
+	}
+	if (game_live() && g.auto_side) ImGui::TextDisabled("O lado está no automático (seção Dados da luta).");
 
 	// Modo memória
 	changed |= ImGui::Checkbox(("Modo memória (" + key_label(kofc::Action::ToggleMemory) + ")###memory").c_str(), &g.memory);
@@ -2089,6 +2277,12 @@ void on_settings(reshade::api::effect_runtime *rt)
 			if (!co->tip.empty()) ImGui::TextWrapped("Dica: %s", co->tip.c_str());
 			for (const std::string &n : co->notes) ImGui::TextWrapped("- %s", n.c_str());
 		}
+	}
+
+	if (ImGui::CollapsingHeader("Dados da luta", ImGuiTreeNodeFlags_DefaultOpen)) {
+		ImGui::PushID("game");
+		changed |= draw_game_settings();
+		ImGui::PopID();
 	}
 
 	if (ImGui::CollapsingHeader("Adicionar e editar combos", ImGuiTreeNodeFlags_DefaultOpen)) {
