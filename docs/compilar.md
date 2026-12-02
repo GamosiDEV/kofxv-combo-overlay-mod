@@ -59,5 +59,8 @@ git ls-remote https://github.com/crosire/reshade.git refs/tags/vX.Y.Z
 | `src/notation.*` | quebra a notação em setas, botões e conectores (portátil) |
 | `src/combofile.*` | lê o `kof-combos.txt` (portátil; aceita UTF-8 e o "ANSI" do Bloco de Notas) |
 | `src/addon.cpp` | addon do ReShade: desenho, atalhos e a aba de ajustes |
-| `tests/test_main.cpp` | testes do leitor, com notações reais da SuperCombo Wiki |
+| `tests/test_main.cpp` | testes do leitor e da gravação do arquivo (C++) |
+| `tests/notation_cases.tsv` | casos de notação usados pelos testes do C++ e do JavaScript, para o jogo e o editor desenharem igual |
+| `tools/editor-de-combos.html` | editor fora do jogo; o leitor dele (`<script id="kofc-core">`) é um port de `notation.cpp` e `combofile.cpp` |
+| `tests/editor_test.mjs` | testes do leitor do editor HTML (`node tests/editor_test.mjs`) |
 | `combos/kof-combos.txt` | arquivo de exemplo, embutido na DLL e criado na primeira vez que o addon roda |

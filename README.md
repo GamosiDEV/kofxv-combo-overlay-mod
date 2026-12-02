@@ -44,6 +44,25 @@ O instalador do ReShade é um programa de Windows. O jeito mais simples é tirar
 
 Se o ReShade não aparecer, o jogo pode estar usando outra API. Nesse caso me mande o arquivo `ReShade.log`, que fica na mesma pasta.
 
+## Adicionar combos fora do jogo (um a um ou vários de uma vez)
+
+Abra [`tools/editor-de-combos.html`](tools/editor-de-combos.html) com dois cliques. Ele abre no navegador, funciona sem internet e não manda nada para lugar nenhum.
+
+1. **Abrir kof-combos.txt** (ou arraste o arquivo para a página): mostra os combos que você já tem, por personagem, desenhados como no jogo.
+2. **Um por vez:** personagem, notação (escrita ou pelo mesmo teclado clicável do jogo, com prévia), nome e observação opcionais. **Enter** adiciona, e o cursor volta para a notação, pronto para o próximo.
+3. **Vários de uma vez:** cole uma lista, um combo por linha. Cada linha aparece desenhada com a situação (pronto, repetido ou problema) antes de você confirmar. Aceita:
+   - `[Personagem]` numa linha para trocar de personagem;
+   - `Nome: notação | observação`, ou só a notação;
+   - marcadores de lista (`-`, `•`, `1.`), que são ignorados;
+   - combos que já existem são pulados.
+4. **Salvar arquivo:**
+   - no Chrome ou Edge, grava direto no arquivo aberto;
+   - no Firefox, baixa um `kof-combos.txt` novo, que você põe na pasta do jogo no lugar do antigo.
+
+   Com o jogo aberto, o overlay atualiza sozinho.
+
+Comentários, acentos e a formatação do arquivo são mantidos. Enquanto você não salva, o editor guarda um rascunho no navegador e oferece recuperar se a aba fechar.
+
 ## Adicionar combos pelo jogo
 
 Com o jogo aberto, aperte **Home** > aba **Add-ons** > **KOF Combos** > **Adicionar e editar combos**:

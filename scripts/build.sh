@@ -18,6 +18,13 @@ cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Debug \
 cmake --build build/linux
 ./build/linux/kofc_tests
 
+if command -v node >/dev/null; then
+	echo "== Testes do editor HTML (Node) =="
+	node tests/editor_test.mjs
+else
+	echo "(Node não encontrado: pulei os testes do editor HTML)"
+fi
+
 echo "== Addon (Windows x64) =="
 cmake -S . -B build/windows -G Ninja -DCMAKE_BUILD_TYPE=Release \
 	-DCMAKE_TOOLCHAIN_FILE="$ROOT/cmake/clang-cl-xwin.cmake" >/dev/null
@@ -26,4 +33,5 @@ cmake --build build/windows
 mkdir -p dist
 cp build/windows/kof_combos.addon64 dist/
 cp combos/kof-combos.txt dist/
-echo "Pronto: dist/kof_combos.addon64 e dist/kof-combos.txt"
+cp tools/editor-de-combos.html dist/
+echo "Pronto: dist/kof_combos.addon64, dist/kof-combos.txt e dist/editor-de-combos.html"

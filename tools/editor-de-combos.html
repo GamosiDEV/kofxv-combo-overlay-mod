@@ -1,0 +1,1111 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Editor de combos KOF XV</title>
+<style>
+/* Mesmo visual do guia do KOF 2002 e do overlay: carvão à noite, papel de dia; as quatro cores do Neo Geo nos botões. */
+:root {
+	color-scheme: light dark;
+	--bg: light-dark(#f4f1ea, #131316);
+	--panel: light-dark(#fffdf8, #1c1c21);
+	--ink: light-dark(#17171b, #f2efe8);
+	--mut: light-dark(#5b5852, #aeaaa2);
+	--line: light-dark(#dcd6ca, #303037);
+	--field: light-dark(#ffffff, #141418);
+	--key: light-dark(#ece7dc, #2a2a31);
+	--key-hover: light-dark(#e0d9ca, #36363f);
+	--accent: light-dark(#a86a00, #ffc440);
+	--good: light-dark(#0f7a44, #53d08c);
+	--bad: light-dark(#bd2a2a, #ff8080);
+	--warn-bg: light-dark(#fff3c4, #3a3218);
+	--stage: #0c0c10;
+	--A: #d7263d; --B: #eaa900; --C: #1f9a52; --D: #2a63d0;
+}
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
+button, input, textarea { font: inherit; color: inherit; }
+h1, h2, h3 { line-height: 1.15; margin: 0; }
+h1 { font-size: 1.35rem; letter-spacing: .01em; }
+h2 { font-size: 1.05rem; }
+.sub { color: var(--mut); font-size: .9rem; }
+:focus-visible { outline: 3px solid var(--D); outline-offset: 2px; }
+
+.bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between;
+	padding: 12px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.bar .file { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#fileStatus { color: var(--mut); font-size: .9rem; margin-right: 4px; }
+#fileStatus.dirty { color: var(--accent); font-weight: 600; }
+
+.btn { border: 1px solid var(--line); background: var(--key); border-radius: 8px; padding: 8px 14px; min-height: 40px; cursor: pointer; }
+.btn:hover { background: var(--key-hover); }
+.btn.primary { background: var(--D); border-color: var(--D); color: #fff; font-weight: 600; }
+.btn.primary:hover { filter: brightness(1.1); }
+.btn.small { padding: 4px 10px; min-height: 32px; font-size: .9rem; }
+.btn.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+.btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+.banner { margin: 12px 16px 0; padding: 10px 14px; border-radius: 10px; background: var(--warn-bg); border: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.banner p { margin: 0; flex: 1 1 260px; }
+
+.layout { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 16px; padding: 16px; max-width: 1400px; margin: 0 auto; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .add { order: -1; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; }
+.chip { border: 1px solid var(--line); background: var(--key); border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: .92rem; }
+.chip[aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.chip .n { opacity: .7; margin-left: 4px; }
+.empty { color: var(--mut); }
+
+.combo { border-top: 1px solid var(--line); padding: 10px 0; display: grid; gap: 6px; }
+.combo .head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.combo .name { font-weight: 600; flex: 1 1 auto; }
+.combo .note { color: var(--mut); font-size: .9rem; }
+.combo .tools { display: flex; gap: 6px; }
+
+.stage { background: var(--stage); color: #f2efe8; border-radius: 10px; padding: 10px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; min-height: 52px; }
+.stage.placeholder { color: #8d8a84; font-size: .92rem; }
+.mv { display: inline-flex; align-items: center; gap: 1px; }
+.ar { width: 1.5rem; height: 1.5rem; display: inline-block; vertical-align: middle; flex: none; }
+.hold { border: 2px solid #ffc440; border-radius: 6px; color: #ffc440; padding: 0 2px; }
+.bt { display: inline-grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 50%; font-weight: 800; font-size: .95rem; color: #fff; }
+.bt.bA { background: var(--A); } .bt.bB { background: var(--B); color: #17171b; } .bt.bC { background: var(--C); } .bt.bD { background: var(--D); }
+.bt.bP { background: linear-gradient(90deg, var(--A) 50%, var(--C) 50%); } .bt.bK { background: linear-gradient(90deg, var(--B) 50%, var(--D) 50%); }
+.pill { background: rgba(255,255,255,.14); border-radius: 999px; padding: 1px 9px; font-size: .82rem; color: #d8d4cc; }
+.pill.label { color: #ffc440; }
+.cn { color: #ffc440; font-weight: 800; padding: 0 3px; }
+.cn.link { color: #f2efe8; }
+.txt { color: #f2efe8; }
+.nt { color: #aeaaa2; font-size: .85rem; }
+
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: -4px 0 14px; }
+.tabs button { border: 0; background: none; padding: 8px 14px; border-bottom: 3px solid transparent; cursor: pointer; font-weight: 600; color: var(--mut); }
+.tabs button[aria-selected=true] { color: var(--ink); border-bottom-color: var(--D); }
+
+label.f { display: grid; gap: 4px; margin-bottom: 12px; font-weight: 600; font-size: .95rem; }
+label.f small { font-weight: 400; color: var(--mut); }
+input[type=text], textarea { width: 100%; border: 1px solid var(--line); background: var(--field); border-radius: 8px; padding: 9px 11px; }
+textarea { min-height: 180px; resize: vertical; font-family: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: .92rem; }
+#fNotation { font-family: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: 1.05rem; }
+
+.keypad { display: grid; gap: 10px; margin: 10px 0 14px; }
+.keyrow { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-start; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 44px); gap: 3px; }
+.motions { display: grid; grid-template-columns: repeat(2, auto); gap: 3px; }
+.holds { display: grid; gap: 3px; }
+.key { border: 1px solid var(--line); background: var(--key); border-radius: 6px; min-height: 44px; min-width: 44px; padding: 2px 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 1px; }
+.key:hover { background: var(--key-hover); }
+.key .ar { width: 1.4rem; height: 1.4rem; }
+.key.mot .ar { width: 1.05rem; height: 1.05rem; }
+.key.hold { border: 2px solid var(--accent); color: var(--accent); }
+.key.round { border-radius: 50%; width: 44px; padding: 0; border: 0; }
+.key.round .bt { width: 40px; height: 40px; font-size: 1.05rem; }
+.key.word { min-height: 36px; font-size: .9rem; }
+.btnrow { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.msg { font-size: .95rem; }
+.msg.ok { color: var(--good); } .msg.err { color: var(--bad); }
+.hint { color: var(--mut); font-size: .88rem; margin: 8px 0 0; }
+.warn { color: var(--accent); font-size: .88rem; }
+
+.bulk-list { display: grid; gap: 8px; margin: 12px 0; }
+.bulk-item { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: grid; gap: 6px; }
+.bulk-item .meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: .9rem; }
+.bulk-item .who { font-weight: 600; }
+.tag { border-radius: 999px; padding: 0 8px; font-size: .8rem; font-weight: 600; }
+.tag.ok { background: color-mix(in srgb, var(--good) 18%, transparent); color: var(--good); }
+.tag.dup { background: var(--key); color: var(--mut); }
+.tag.err { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
+
+footer { max-width: 1400px; margin: 0 auto; padding: 0 16px 32px; color: var(--mut); font-size: .9rem; }
+footer details { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px; }
+footer summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+code { font-family: ui-monospace, "DejaVu Sans Mono", monospace; background: var(--key); border-radius: 4px; padding: 0 4px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+<header class="bar">
+	<div>
+		<h1>Editor de combos</h1>
+		<div class="sub">KOF Combos · overlay do KOF XV</div>
+	</div>
+	<div class="file">
+		<span id="fileStatus" aria-live="polite">Nenhum arquivo aberto</span>
+		<button class="btn" id="btnOpen" type="button">Abrir kof-combos.txt</button>
+		<button class="btn primary" id="btnSave" type="button">Salvar arquivo</button>
+		<button class="btn" id="btnCopy" type="button">Copiar texto</button>
+	</div>
+	<input type="file" id="fileInput" accept=".txt,text/plain" hidden>
+</header>
+
+<div id="banner" class="banner" hidden></div>
+
+<main class="layout">
+	<section class="panel list" aria-labelledby="hList">
+		<h2 id="hList">Seus combos</h2>
+		<div id="chars" class="chips" role="group" aria-label="Personagens"></div>
+		<div id="comboList"></div>
+	</section>
+
+	<section class="panel add" aria-label="Adicionar combos">
+		<div class="tabs" role="tablist">
+			<button role="tab" id="tabOne" aria-selected="true" aria-controls="paneOne" type="button">Um por vez</button>
+			<button role="tab" id="tabMany" aria-selected="false" aria-controls="paneMany" type="button">Vários de uma vez</button>
+		</div>
+
+		<form id="paneOne" role="tabpanel" aria-labelledby="tabOne" autocomplete="off">
+			<label class="f">Personagem
+				<input type="text" id="fChar" list="charList" placeholder="ex.: Kyo Kusanagi">
+			</label>
+			<datalist id="charList"></datalist>
+			<label class="f">Notação <small>escreva ou clique nas setas e botões abaixo</small>
+				<input type="text" id="fNotation" placeholder="ex.: 2B 2A > 236A" spellcheck="false">
+			</label>
+			<div id="preview" class="stage placeholder" aria-live="polite">A prévia aparece aqui, do jeito que fica na tela do jogo.</div>
+			<div id="looseWarn" class="warn" hidden></div>
+			<div class="keypad" id="keypad"></div>
+			<label class="f">Nome do combo <small>opcional; vazio vira "Combo 1", "Combo 2"...</small>
+				<input type="text" id="fName" placeholder="ex.: Básico meio da tela">
+			</label>
+			<label class="f">Observação <small>opcional</small>
+				<input type="text" id="fNote" placeholder="ex.: só no canto">
+			</label>
+			<div class="actions">
+				<button class="btn primary" id="btnAdd" type="submit">Adicionar combo</button>
+				<button class="btn" id="btnCancelEdit" type="button" hidden>Cancelar edição</button>
+				<span id="msgOne" class="msg" aria-live="polite"></span>
+			</div>
+			<p class="hint">Enter adiciona. Depois, o cursor volta para a notação e o personagem continua o mesmo: é só escrever o próximo.</p>
+		</form>
+
+		<div id="paneMany" role="tabpanel" aria-labelledby="tabMany" hidden>
+			<p class="hint" style="margin-top:0">Cole vários combos, <strong>um por linha</strong>. Pode ser só a notação (<code>2B 2A &gt; 236A</code>), com nome (<code>Básico: 2B 2A &gt; 236A</code>) e com observação (<code>... | no canto</code>). Para vários personagens, ponha o nome entre colchetes numa linha antes: <code>[Terry]</code>. Marcadores de lista (<code>-</code>, <code>•</code>, <code>1.</code>) são ignorados.</p>
+			<label class="f">Personagem das linhas sem [cabeçalho]
+				<input type="text" id="bChar" list="charList" placeholder="ex.: Kyo Kusanagi">
+			</label>
+			<label class="f">Combos
+				<textarea id="bText" spellcheck="false" placeholder="[Kyo Kusanagi]&#10;Básico: 2B 2A > 236A&#10;cl.C > 6B > 214A | no canto&#10;&#10;[Terry Bogard]&#10;2B 2A > 236A"></textarea>
+			</label>
+			<div id="bSummary" class="msg" aria-live="polite"></div>
+			<div id="bPreview" class="bulk-list"></div>
+			<div class="actions">
+				<button class="btn primary" id="btnAddMany" type="button" disabled>Adicionar</button>
+				<span id="msgMany" class="msg" aria-live="polite"></span>
+			</div>
+		</div>
+	</section>
+</main>
+
+<footer>
+	<details>
+		<summary>Como levar o arquivo para o jogo</summary>
+		<p>O overlay lê o <code>kof-combos.txt</code> que fica na mesma pasta do <code>kof_combos.addon64</code>. Na Steam: botão direito no KOF XV &gt; Gerenciar &gt; Explorar arquivos locais &gt; <code>KOFXV</code> &gt; <code>Binaries</code> &gt; <code>Win64</code>. Dentro do jogo, o menu do ReShade (Home) &gt; Add-ons &gt; KOF Combos tem o botão <strong>Abrir pasta</strong>.</p>
+		<ul>
+			<li><strong>Chrome ou Edge:</strong> abra o arquivo por <em>Abrir kof-combos.txt</em> e o <em>Salvar arquivo</em> grava direto nele.</li>
+			<li><strong>Firefox:</strong> o <em>Salvar arquivo</em> baixa um <code>kof-combos.txt</code>. Coloque-o na pasta do jogo, no lugar do antigo. Para escolher a pasta na hora de baixar: Configurações &gt; Downloads &gt; "Sempre perguntar onde salvar arquivos".</li>
+			<li>Com o jogo aberto, o overlay recarrega sozinho em até 1 segundo depois que o arquivo é trocado.</li>
+		</ul>
+		<p>O editor não manda nada para a internet: tudo fica no seu navegador. Ele também guarda um rascunho automático enquanto você não salva.</p>
+	</details>
+</footer>
+
+<!-- Leitor de notação e do arquivo: port do src/notation.cpp e src/combofile.cpp. Os testes (tests/editor_test.mjs)
+     conferem este código com os mesmos casos do addon (tests/notation_cases.tsv). -->
+<script id="kofc-core">
+'use strict';
+var KOFC = (function () {
+	const MOTION_ABBR = { qcf: '236', qcb: '214', hcf: '41236', hcb: '63214', dp: '623', rdp: '421', df: '3', db: '1', uf: '9', ub: '7', f: '6', b: '4', d: '2', u: '8' };
+	const PREFIX = { cl: 'perto', st: 'longe', f: 'longe', far: 'longe', cr: 'agachado', j: 'no ar', sj: 'super pulo', hj: 'hyper pulo', h: 'hop', hh: 'hyper hop', sh: 'hop', dl: 'espere' };
+	const WORD_LABEL = { run: 'corre', air: 'no ar', dash: 'dash', hop: 'hop', jump: 'pula', whiff: 'erra', delay: 'espere' };
+	const NOTATION_WORDS = new Set(['qcf', 'qcb', 'hcf', 'hcb', 'rdp', 'qcfx', 'qcbx', 'hcfx', 'hcbx', 'xqcf', 'xqcb', 'abc', 'bcd', 'abcd', 'run', 'air', 'sdm', 'hsdm', 'max', 'neomax', 'rush', 'dash', 'hop']);
+	const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+	const utf8Len = s => new TextEncoder().encode(s).length;
+
+	const isLetter = ch => ch !== undefined && ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || ch === "'" || ch.charCodeAt(0) >= 0x80);
+	const isDigit = ch => ch !== undefined && ch >= '0' && ch <= '9';
+	const isSpace = ch => ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n';
+	const trim = s => s.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+	const lower = s => s.replace(/[A-Z]/g, c => c.toLowerCase());
+	const abbr = w => (own(MOTION_ABBR, w) ? MOTION_ABBR[w] : null);
+
+	function buttonsOf(w) {
+		const alias = { LP: 'A', LK: 'B', HP: 'C', HK: 'D' };
+		if (own(alias, w)) return alias[w];
+		if (!w || w.length > 4) return null;
+		for (const c of w) if (!'ABCDPK'.includes(c)) return null;
+		return w;
+	}
+	const allUpper = w => w.length >= 2 && /^[A-Z0-9]+$/.test(w);
+	const isHitCount = s => /^[0-9][0-9,~\- ]*$/.test(s);
+
+	function isNote(s) {
+		if (s.includes('?')) return true;
+		let i = 0;
+		while (i < s.length) {
+			if (!isLetter(s[i])) { i++; continue; }
+			let j = i;
+			while (j < s.length && isLetter(s[j])) j++;
+			const w = lower(s.slice(i, j));
+			if (utf8Len(w) >= 3 && !NOTATION_WORDS.has(w)) return true;
+			i = j;
+		}
+		return false;
+	}
+
+	function findClosing(s, open, a, b) {
+		let depth = 0;
+		for (let i = open; i < s.length; i++) {
+			if (s[i] === a) depth++;
+			else if (s[i] === b && --depth === 0) return i;
+		}
+		return -1;
+	}
+
+	function push(out, kind, text) {
+		if (kind === 'Text' && out.length && out[out.length - 1].kind === 'Text') {
+			out[out.length - 1].text += ' ' + text;
+			return;
+		}
+		out.push({ kind, text });
+	}
+
+	function tokenizeInto(s, out) {
+		let i = 0;
+		const n = s.length;
+		const starts = lit => s.startsWith(lit, i);
+		while (i < n) {
+			const c = s[i];
+			if (isSpace(c)) { i++; continue; }
+
+			if (starts('>>>') || starts('>>')) { const t = starts('>>>') ? '>>>' : '>>'; push(out, 'SuperCancel', t); i += t.length; continue; }
+			if (starts('->')) { push(out, 'Cancel', '>'); i += 2; continue; }
+			if (c === '→') { push(out, 'Cancel', '>'); i += 1; continue; }
+			if (c === '>') { push(out, 'Cancel', '>'); i++; continue; }
+			if (c === ',' || c === ';') { push(out, 'Link', ','); i++; continue; }
+			if (c === '~') { push(out, 'Chain', '~'); i++; continue; }
+			if (c === '/') { push(out, 'Or', '/'); i++; continue; }
+			if (c === '+') { push(out, 'Plus', '+'); i++; continue; }
+
+			if (c === '(') {
+				const close = findClosing(s, i, '(', ')');
+				if (close < 0) { push(out, 'Text', s.slice(i)); break; }
+				const inner = trim(s.slice(i + 1, close));
+				const hold = abbr(inner);
+				if (inner === '') { /* nada */ }
+				else if (isHitCount(inner)) push(out, 'HitCount', inner);
+				else if (hold !== null && hold.length === 1) push(out, 'Hold', hold);
+				else if (inner === 'S' || inner === 'C') push(out, 'Label', '(' + inner + ')');
+				else if (isNote(inner)) push(out, 'Note', inner);
+				else tokenizeInto(inner, out);
+				i = close + 1;
+				continue;
+			}
+			if (c === '[') {
+				const close = findClosing(s, i, '[', ']');
+				if (close < 0) { push(out, 'Text', s.slice(i)); break; }
+				const inner = trim(s.slice(i + 1, close));
+				if (/^[1-9]+$/.test(inner)) push(out, 'Hold', inner);
+				else if (abbr(inner) !== null) push(out, 'Hold', abbr(inner));
+				else push(out, 'Text', '[' + inner + ']');
+				i = close + 1;
+				continue;
+			}
+			if (c === '{') {
+				const close = findClosing(s, i, '{', '}');
+				if (close < 0) { push(out, 'Text', s.slice(i)); break; }
+				push(out, 'Damage', trim(s.slice(i + 1, close)));
+				i = close + 1;
+				continue;
+			}
+
+			if (isDigit(c)) {
+				let j = i;
+				while (j < n && isDigit(s[j])) j++;
+				const digits = s.slice(i, j);
+				if (s[j] === 'x') {
+					let k = j + 1;
+					while (k < n && isLetter(s[k])) k++;
+					const m = abbr(s.slice(j + 1, k));
+					if (m !== null && digits.length === 1 && digits >= '2' && digits <= '4') {
+						push(out, 'Motion', m.repeat(Number(digits)));
+						i = k;
+						continue;
+					}
+				}
+				const percent = s[j] === '%';
+				if (digits.includes('0') || percent) {
+					push(out, 'Text', s.slice(i, j + (percent ? 1 : 0)));
+					i = j + (percent ? 1 : 0);
+				} else {
+					push(out, 'Motion', digits);
+					i = j;
+				}
+				continue;
+			}
+
+			if (isLetter(c)) {
+				let j = i;
+				while (j < n && isLetter(s[j])) j++;
+				const w = s.slice(i, j);
+				if (s[j] === '.' && own(PREFIX, w)) { push(out, 'Prefix', PREFIX[w]); i = j + 1; continue; }
+				if (w === 'x' && isDigit(s[j])) {
+					let k = j;
+					while (k < n && (isDigit(s[k]) || s[k] === '-')) k++;
+					push(out, 'Repeat', 'x' + s.slice(j, k));
+					i = k;
+					continue;
+				}
+				if (w === 'xx') { push(out, 'Cancel', '>'); i = j; continue; }
+				if (w.length > 1 && w.endsWith('x') && s[j] >= '2' && s[j] <= '4' && abbr(w.slice(0, -1)) !== null) {
+					push(out, 'Motion', abbr(w.slice(0, -1)).repeat(Number(s[j])));
+					i = j + 1;
+					continue;
+				}
+				const btn = buttonsOf(w);
+				if (abbr(w) !== null) push(out, 'Motion', abbr(w));
+				else if (btn !== null) push(out, 'Buttons', btn);
+				else if (own(WORD_LABEL, lower(w))) push(out, 'Label', WORD_LABEL[lower(w)]);
+				else if (allUpper(w)) push(out, 'Label', w);
+				else push(out, 'Text', w);
+				i = j;
+				continue;
+			}
+
+			const ch = String.fromCodePoint(s.codePointAt(i));
+			push(out, 'Text', ch);
+			i += ch.length;
+		}
+	}
+
+	function tokenize(notation) {
+		const raw = [];
+		tokenizeInto(String(notation), raw);
+		const out = [];
+		for (let i = 0; i < raw.length; i++) {
+			const prev = out[out.length - 1];
+			if (raw[i].kind === 'Plus' && prev && i + 1 < raw.length && (prev.kind === 'Motion' || prev.kind === 'Hold') && raw[i + 1].kind === 'Buttons') continue;
+			out.push(raw[i]);
+		}
+		return out;
+	}
+
+	const MIRROR = { 1: '3', 3: '1', 4: '6', 6: '4', 7: '9', 9: '7' };
+	const mirrorDigits = d => [...d].map(c => MIRROR[c] || c).join('');
+
+	function describe(tokens) {
+		return tokens.map(t => {
+			switch (t.kind) {
+			case 'Motion': return 'M:' + t.text;
+			case 'Hold': return 'H:' + t.text;
+			case 'Buttons': return 'B:' + t.text;
+			case 'Prefix': return 'pre:' + t.text;
+			case 'Link': return ',';
+			case 'Cancel': return '>';
+			case 'SuperCancel': return t.text;
+			case 'Chain': return '~';
+			case 'Or': return '/';
+			case 'Plus': return '+';
+			case 'Repeat': return t.text;
+			case 'HitCount': return 'hit:' + t.text;
+			case 'Damage': return 'dmg:' + t.text;
+			case 'Label': return 'L:' + t.text;
+			case 'Note': return 'note:' + t.text;
+			default: return 'txt:' + t.text;
+			}
+		}).join(' ');
+	}
+
+	function appendPiece(notation, piece, kind) {
+		let s = String(notation);
+		const last = s ? s[s.length - 1] : '';
+		const lastIsButton = last !== '' && 'ABCDPK'.includes(last);
+		const lastIsDir = (last >= '1' && last <= '9' && last !== '') || last === ']';
+		switch (kind) {
+		case 'Connector':
+			s = s.replace(/ +$/, '');
+			if (piece === ',') return s + ', ';
+			return s + (s ? ' ' : '') + piece + ' ';
+		case 'Direction':
+			return (!s || last === ' ' || last === '.' || lastIsDir) ? s + piece : s + ' ' + piece;
+		case 'Button':
+			return (!s || last === ' ' || last === '.' || lastIsDir || lastIsButton) ? s + piece : s + ' ' + piece;
+		default:
+			return (!s || last === ' ') ? s + piece : s + ' ' + piece;
+		}
+	}
+
+	function removeLastPiece(notation) {
+		let s = String(notation).replace(/ +$/, '');
+		if (!s) return s;
+		const eraseGroup = open => { const at = s.lastIndexOf(open); s = at < 0 ? s.slice(0, -1) : s.slice(0, at); };
+		const last = s[s.length - 1];
+		if (s.endsWith('>>')) s = s.slice(0, -2).replace(/>+$/, '');
+		else if (last === ']') eraseGroup('[');
+		else if (last === ')') eraseGroup('(');
+		else if (last === '}') eraseGroup('{');
+		else if (last === '.') s = s.slice(0, -1).replace(/[A-Za-z]+$/, '');
+		else { const chars = [...s]; chars.pop(); s = chars.join(''); }
+		return s.replace(/ +$/, '');
+	}
+
+	// ---- arquivo
+
+	const isBlankOrComment = t => t === '' || t[0] === '#' || t.startsWith('//');
+	function headerOf(line) {
+		if (line.length >= 2 && line[0] === '[' && line[line.length - 1] === ']') return trim(line.slice(1, -1));
+		if (line.length > 4 && line.startsWith('==') && line.endsWith('==')) return trim(line.slice(2, -2));
+		return null;
+	}
+
+	function parseComboLine(line) {
+		let rest = line, note = '', name = '', notation;
+		const bar = rest.indexOf('|');
+		if (bar >= 0) { note = trim(rest.slice(bar + 1)); rest = rest.slice(0, bar); }
+		const colon = rest.indexOf(':');
+		if (colon >= 0) { name = trim(rest.slice(0, colon)); notation = trim(rest.slice(colon + 1)); }
+		else notation = trim(rest);
+		return { name, notation, note };
+	}
+
+	// text = conteúdo já decodificado, sem BOM
+	function parse(text) {
+		const file = { characters: [], problems: [] };
+		let current = -1;
+		const lines = String(text).split('\n');
+		lines.forEach((rawLine, idx) => {
+			const lineNo = idx + 1;
+			const line = trim(rawLine);
+			if (isBlankOrComment(line)) return;
+			const header = headerOf(line);
+			if (header !== null) {
+				if (header === '') { file.problems.push({ line: lineNo, message: 'nome de personagem vazio entre os colchetes' }); return; }
+				current = file.characters.findIndex(c => c.name === header);
+				if (current < 0) { file.characters.push({ name: header, combos: [] }); current = file.characters.length - 1; }
+				return;
+			}
+			const combo = parseComboLine(line);
+			combo.line = lineNo;
+			combo.raw = line;
+			if (!combo.notation) { file.problems.push({ line: lineNo, message: 'combo sem notação depois dos dois-pontos' }); return; }
+			if (current < 0) { file.characters.push({ name: 'Geral', combos: [] }); current = file.characters.length - 1; }
+			const ch = file.characters[current];
+			if (!combo.name) combo.name = 'Combo ' + (ch.combos.length + 1);
+			combo.tokens = tokenize(combo.notation);
+			ch.combos.push(combo);
+		});
+		return file;
+	}
+
+	function splitLines(text) {
+		const crlf = text.includes('\r\n');
+		const lines = text.split('\n').map(l => (l.endsWith('\r') ? l.slice(0, -1) : l));
+		if (lines.length && lines[lines.length - 1] === '') lines.pop();
+		return { lines, crlf };
+	}
+	const joinLines = (l) => l.lines.map(x => x + (l.crlf ? '\r\n' : '\n')).join('');
+	const hasAny = (s, chars) => [...chars].some(c => s.includes(c));
+
+	function validateCombo(character, name, notation, note) {
+		const c = trim(character), n = trim(name), x = trim(notation);
+		if (!c) return 'Escreva o nome do personagem.';
+		if (hasAny(c, '[]\r\n')) return 'O nome do personagem não pode ter colchetes.';
+		if (!n) return 'Dê um nome para o combo.';
+		if (hasAny(n, ':|\r\n')) return 'O nome do combo não pode ter ":" nem "|".';
+		if (n[0] === '#' || n[0] === '[' || n.startsWith('==') || n.startsWith('//')) return 'O nome do combo não pode começar com #, [, == ou //.';
+		if (!x) return 'Escreva a notação do combo.';
+		if (hasAny(x, '|\r\n')) return 'A notação não pode ter "|" (ele separa a observação).';
+		if (hasAny(String(note), '\r\n')) return 'A observação precisa ficar numa linha só.';
+		return '';
+	}
+
+	function formatComboLine(name, notation, note) {
+		let line = trim(name) + ': ' + trim(notation);
+		if (trim(note)) line += ' | ' + trim(note);
+		return line;
+	}
+
+	function addCombo(text, character, comboLine) {
+		const l = splitLines(text);
+		const wanted = trim(character);
+		const header = l.lines.findIndex(x => headerOf(trim(x)) === wanted);
+		if (header < 0) {
+			if (l.lines.length && trim(l.lines[l.lines.length - 1]) !== '') l.lines.push('');
+			l.lines.push('[' + wanted + ']', comboLine);
+			return { ok: true, text: joinLines(l), line: l.lines.length };
+		}
+		let insertAt = header + 1;
+		for (let i = header + 1; i < l.lines.length; i++) {
+			const t = trim(l.lines[i]);
+			if (headerOf(t) !== null) break;
+			if (!isBlankOrComment(t)) insertAt = i + 1;
+		}
+		l.lines.splice(insertAt, 0, comboLine);
+		return { ok: true, text: joinLines(l), line: insertAt + 1 };
+	}
+
+	const CHANGED = 'O arquivo mudou desde que ele foi carregado. Confira o combo e tente de novo.';
+	const lineMatches = (l, line, expected) => line >= 1 && line <= l.lines.length && trim(l.lines[line - 1]) === trim(expected);
+
+	function replaceCombo(text, line, expectedOld, comboLine) {
+		const l = splitLines(text);
+		if (!lineMatches(l, line, expectedOld)) return { ok: false, error: CHANGED };
+		l.lines[line - 1] = comboLine;
+		return { ok: true, text: joinLines(l), line };
+	}
+
+	function removeCombo(text, line, expectedOld) {
+		const l = splitLines(text);
+		if (!lineMatches(l, line, expectedOld)) return { ok: false, error: CHANGED };
+		l.lines.splice(line - 1, 1);
+		return { ok: true, text: joinLines(l), line: 0 };
+	}
+
+	// Colar vários: cada linha vira um combo; "[Nome]" troca o personagem; marcadores de lista são ignorados.
+	function parseBulk(text, defaultCharacter, existing) {
+		const items = [];
+		let character = trim(defaultCharacter || '');
+		const seen = new Set();
+		const key = (c, x) => c.toLowerCase() + '\u0000' + trim(x).replace(/\s+/g, ' ');
+		for (const ch of (existing ? existing.characters : [])) for (const co of ch.combos) seen.add(key(ch.name, co.notation));
+		const counts = {};
+		for (const ch of (existing ? existing.characters : [])) counts[ch.name] = ch.combos.length;
+
+		String(text).split('\n').forEach((rawLine, idx) => {
+			let line = trim(rawLine);
+			if (isBlankOrComment(line)) return;
+			const header = headerOf(line);
+			if (header !== null) { character = header; return; }
+			line = line.replace(/^(?:[-*•–]|\d+[.)])\s+/, '');
+			const c = parseComboLine(line);
+			const item = { lineNo: idx + 1, character, name: c.name, notation: c.notation, note: c.note, autoName: !c.name };
+			if (item.autoName && character) {
+				counts[character] = (counts[character] || 0) + 1;
+				item.name = 'Combo ' + counts[character];
+			}
+			const problem = !character ? 'Falta o personagem: preencha o campo acima ou ponha [Nome] numa linha antes.' : validateCombo(character, item.name, item.notation, item.note);
+			if (problem) { item.status = 'err'; item.message = problem; if (item.autoName && character) counts[character]--; }
+			else if (seen.has(key(character, item.notation))) { item.status = 'dup'; item.message = 'Já existe: será pulado.'; if (item.autoName) counts[character]--; }
+			else { item.status = 'ok'; seen.add(key(character, item.notation)); }
+			item.tokens = tokenize(item.notation);
+			items.push(item);
+		});
+		return items;
+	}
+
+	return { tokenize, mirrorDigits, describe, appendPiece, removeLastPiece, parse, validateCombo, formatComboLine, addCombo, replaceCombo, removeCombo, parseBulk, trim };
+})();
+if (typeof module !== 'undefined') module.exports = KOFC;
+</script>
+
+<script>
+'use strict';
+(function () {
+	const $ = id => document.getElementById(id);
+	const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+	// Setas desenhadas (como no overlay): as setas de texto mudam de tamanho de uma fonte para outra.
+	const ANGLE = { 6: 0, 3: 45, 2: 90, 1: 135, 4: 180, 7: 225, 8: 270, 9: 315 };
+	const svgArrow = d => (d === '5'
+		? '<circle r="0.2" fill="currentColor"/>'
+		: `<g transform="rotate(${ANGLE[d]})"><line x1="-0.72" y1="0" x2="0.2" y2="0" stroke="currentColor" stroke-width="0.26" stroke-linecap="round"/><polygon points="0.82,0 0.12,-0.48 0.12,0.48" fill="currentColor"/></g>`);
+	const DIR_NAME = { 1: 'trás-baixo', 2: 'baixo', 3: 'frente-baixo', 4: 'trás', 5: 'neutro', 6: 'frente', 7: 'trás-cima', 8: 'cima', 9: 'frente-cima' };
+	const DRAFT_KEY = 'kofc-editor-rascunho';
+	const NEW_FILE = '# Combos do KOF XV para o overlay KOF Combos.\n# Criado pelo editor de combos. Linhas com # são ignoradas.\n';
+
+	const state = {
+		text: '', bom: false, fileName: null, handle: null, opened: false, dirty: false,
+		selected: null, editing: null, pendingDelete: null,
+	};
+	let parsed = KOFC.parse('');
+
+	// ---------------------------------------------------------------- desenho da notação
+
+	const arrows = digits => [...digits].map(d => (own(ANGLE, d) || d === '5'
+		? `<svg class="ar" viewBox="-1 -1 2 2" role="img" aria-label="${DIR_NAME[d]}"><title>${DIR_NAME[d]}</title>${svgArrow(d)}</svg>`
+		: esc(d))).join('');
+	const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+	const buttonHtml = letter => `<span class="bt b${letter}" title="${{ P: 'qualquer soco (A ou C)', K: 'qualquer chute (B ou D)' }[letter] || letter}">${letter}</span>`;
+
+	function renderTokens(tokens) {
+		let html = '';
+		let open = false; // agrupa direção + botões num "golpe"
+		const close = () => { if (open) { html += '</span>'; open = false; } };
+		const start = () => { if (!open) { html += '<span class="mv">'; open = true; } };
+		for (const t of tokens) {
+			switch (t.kind) {
+			case 'Motion': close(); start(); html += arrows(t.text); break;
+			case 'Hold': close(); start(); html += `<span class="hold" title="segure">${arrows(t.text)}</span>`; break;
+			case 'Buttons': start(); html += [...t.text].map(buttonHtml).join(''); close(); break;
+			case 'Prefix': close(); html += `<span class="pill">${esc(t.text)}</span>`; break;
+			case 'Label': close(); html += `<span class="pill label">${esc(t.text)}</span>`; break;
+			case 'HitCount': close(); html += `<span class="pill">acerto ${esc(t.text)}</span>`; break;
+			case 'Damage': close(); html += `<span class="pill">${esc(t.text)}</span>`; break;
+			case 'Note': close(); html += `<span class="nt">(${esc(t.text)})</span>`; break;
+			case 'Link': close(); html += '<span class="cn link" title="depois">,</span>'; break;
+			case 'Cancel': close(); html += '<span class="cn" title="cancela">&gt;</span>'; break;
+			case 'SuperCancel': close(); html += `<span class="cn" title="cancelamento de super">${esc(t.text)}</span>`; break;
+			case 'Chain': close(); html += '<span class="cn" title="segue">~</span>'; break;
+			case 'Or': close(); html += '<span class="nt">ou</span>'; break;
+			case 'Plus': close(); html += '<span class="nt">+</span>'; break;
+			case 'Repeat': close(); html += `<span class="txt">${esc(t.text)}</span>`; break;
+			default: close(); html += `<span class="txt">${esc(t.text)}</span>`;
+			}
+		}
+		close();
+		return html;
+	}
+	const looseText = tokens => tokens.filter(t => t.kind === 'Text').map(t => '"' + t.text + '"');
+
+	// ---------------------------------------------------------------- arquivo
+
+	function decode(buffer) {
+		const u8 = new Uint8Array(buffer);
+		const bom = u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF;
+		const body = bom ? u8.subarray(3) : u8;
+		try { return { text: new TextDecoder('utf-8', { fatal: true }).decode(body), bom }; }
+		catch (e) { return { text: new TextDecoder('windows-1252').decode(body), bom }; } // "ANSI" do Bloco de Notas
+	}
+	function encode() {
+		const body = new TextEncoder().encode(state.text);
+		if (!state.bom) return body;
+		const out = new Uint8Array(body.length + 3);
+		out.set([0xEF, 0xBB, 0xBF]);
+		out.set(body, 3);
+		return out;
+	}
+
+	function setText(text, dirty) {
+		state.text = text;
+		parsed = KOFC.parse(text);
+		if (dirty) {
+			state.dirty = true;
+			try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ text, bom: state.bom, fileName: state.fileName, opened: state.opened, time: Date.now() })); } catch (e) { /* sem armazenamento: segue sem rascunho */ }
+		}
+		if (state.selected && !parsed.characters.some(c => c.name === state.selected)) state.selected = null;
+		if (!state.selected && parsed.characters.length) state.selected = parsed.characters[0].name;
+		renderAll();
+	}
+
+	function markSaved(message) {
+		state.dirty = false;
+		try { localStorage.removeItem(DRAFT_KEY); } catch (e) { /* ignorado */ }
+		renderStatus();
+		showBanner(message, []);
+	}
+
+	const keyOf = (c, x) => c.toLowerCase() + '\u0000' + KOFC.trim(x).replace(/\s+/g, ' ');
+
+	async function loadFile(file, handle) {
+		const { text, bom } = decode(await file.arrayBuffer());
+		// Combos adicionados antes de abrir o arquivo não se perdem: entram no arquivo aberto.
+		let merged = text, added = 0;
+		if (!state.opened && state.dirty) {
+			const inFile = new Set();
+			for (const ch of KOFC.parse(text).characters) for (const co of ch.combos) inFile.add(keyOf(ch.name, co.notation));
+			for (const ch of parsed.characters) for (const co of ch.combos) {
+				if (inFile.has(keyOf(ch.name, co.notation))) continue;
+				merged = KOFC.addCombo(merged, ch.name, co.raw).text;
+				added++;
+			}
+		}
+		state.bom = bom;
+		state.fileName = file.name;
+		state.handle = handle || null;
+		state.opened = true;
+		state.editing = null;
+		state.dirty = false;
+		setText(merged, added > 0);
+		if (added > 0) showBanner(`Abri ${esc(file.name)} e juntei a ele os ${added} combo(s) que você já tinha adicionado aqui. Clique em Salvar arquivo para gravar.`, []);
+		else hideBanner();
+		resetForm();
+	}
+
+	async function openFile() {
+		if (window.showOpenFilePicker) {
+			try {
+				const [handle] = await window.showOpenFilePicker({ types: [{ description: 'Arquivo de combos', accept: { 'text/plain': ['.txt'] } }] });
+				await loadFile(await handle.getFile(), handle);
+				return;
+			} catch (e) {
+				if (e && e.name === 'AbortError') return;
+			}
+		}
+		$('fileInput').click();
+	}
+
+	async function saveFile() {
+		if (!state.text && !parsed.characters.length) { showBanner('Ainda não há nada para salvar.', []); return; }
+		if (!state.opened && !state.text.startsWith('#')) setText(NEW_FILE + (state.text ? '\n' + state.text : ''), true);
+		const bytes = encode();
+		if (state.handle && state.handle.createWritable) {
+			try {
+				const w = await state.handle.createWritable();
+				await w.write(bytes);
+				await w.close();
+				markSaved(`Salvo em ${esc(state.handle.name)}. Com o jogo aberto, o overlay atualiza sozinho.`);
+				return;
+			} catch (e) { /* sem permissão: tenta os outros jeitos */ }
+		}
+		if (window.showSaveFilePicker) {
+			try {
+				const handle = await window.showSaveFilePicker({ suggestedName: 'kof-combos.txt', types: [{ description: 'Arquivo de combos', accept: { 'text/plain': ['.txt'] } }] });
+				const w = await handle.createWritable();
+				await w.write(bytes);
+				await w.close();
+				state.handle = handle;
+				state.fileName = handle.name;
+				state.opened = true;
+				markSaved(`Salvo em ${esc(handle.name)}. Se ele estiver na pasta do jogo, o overlay atualiza sozinho.`);
+				return;
+			} catch (e) {
+				if (e && e.name === 'AbortError') return;
+			}
+		}
+		const url = URL.createObjectURL(new Blob([bytes], { type: 'text/plain;charset=utf-8' }));
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = 'kof-combos.txt';
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+		setTimeout(() => URL.revokeObjectURL(url), 10000);
+		markSaved('Baixei o <strong>kof-combos.txt</strong>. Coloque-o na pasta do jogo (onde está o <code>kof_combos.addon64</code>), no lugar do antigo.');
+	}
+
+	async function copyText() {
+		try {
+			await navigator.clipboard.writeText(state.text);
+			showBanner('Texto copiado. Você pode colar no kof-combos.txt pelo Bloco de Notas.', []);
+		} catch (e) {
+			showBanner('Não consegui copiar automaticamente. Use Salvar arquivo.', []);
+		}
+	}
+
+	// ---------------------------------------------------------------- aviso no topo
+
+	function showBanner(html, actions) {
+		const b = $('banner');
+		b.innerHTML = `<p>${html}</p>`;
+		for (const [label, fn, primary] of actions) {
+			const btn = document.createElement('button');
+			btn.type = 'button';
+			btn.className = 'btn small' + (primary ? ' primary' : '');
+			btn.textContent = label;
+			btn.addEventListener('click', fn);
+			b.appendChild(btn);
+		}
+		const x = document.createElement('button');
+		x.type = 'button';
+		x.className = 'btn small';
+		x.textContent = 'Fechar';
+		x.setAttribute('aria-label', 'Fechar aviso');
+		x.addEventListener('click', hideBanner);
+		b.appendChild(x);
+		b.hidden = false;
+	}
+	function hideBanner() { $('banner').hidden = true; }
+
+	// ---------------------------------------------------------------- telas
+
+	function renderStatus() {
+		const s = $('fileStatus');
+		const total = parsed.characters.reduce((n, c) => n + c.combos.length, 0);
+		const where = state.opened ? esc(state.fileName || 'kof-combos.txt') : 'Arquivo novo';
+		s.innerHTML = `${where} · ${parsed.characters.length} personagem(ns), ${total} combo(s)${state.dirty ? ' · <span>não salvo</span>' : ''}`;
+		s.className = state.dirty ? 'dirty' : '';
+		$('charList').innerHTML = parsed.characters.map(c => `<option value="${esc(c.name)}">`).join('');
+	}
+
+	function renderList() {
+		const chars = $('chars');
+		chars.innerHTML = '';
+		for (const c of parsed.characters) {
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.className = 'chip';
+			b.setAttribute('aria-pressed', String(c.name === state.selected));
+			b.innerHTML = `${esc(c.name)}<span class="n">${c.combos.length}</span>`;
+			b.addEventListener('click', () => { state.selected = c.name; state.pendingDelete = null; renderList(); if (!state.editing) $('fChar').value = c.name; updatePreview(); });
+			chars.appendChild(b);
+		}
+		const list = $('comboList');
+		const ch = parsed.characters.find(c => c.name === state.selected);
+		if (!ch) {
+			list.innerHTML = `<p class="empty">${state.opened ? 'O arquivo ainda não tem combos.' : 'Abra o seu <strong>kof-combos.txt</strong> para ver e editar os combos que já existem, ou comece adicionando ao lado.'}</p>`;
+			return;
+		}
+		if (!ch.combos.length) { list.innerHTML = '<p class="empty">Nenhum combo para este personagem.</p>'; return; }
+		list.innerHTML = '';
+		for (const co of ch.combos) {
+			const row = document.createElement('div');
+			row.className = 'combo';
+			const confirming = state.pendingDelete === co.line;
+			row.innerHTML = `<div class="head"><span class="name">${esc(co.name)}</span><span class="tools">
+				${confirming ? '<button type="button" class="btn small danger" data-act="confirm">Confirmar: apagar</button><button type="button" class="btn small" data-act="keep">Não apagar</button>'
+					: '<button type="button" class="btn small" data-act="edit">Editar</button><button type="button" class="btn small" data-act="del">Apagar</button>'}
+				</span></div>
+				<div class="stage">${renderTokens(co.tokens)}</div>${co.note ? `<div class="note">${esc(co.note)}</div>` : ''}`;
+			row.querySelector('[data-act=edit]')?.addEventListener('click', () => startEditing(ch, co));
+			row.querySelector('[data-act=del]')?.addEventListener('click', () => { state.pendingDelete = co.line; renderList(); });
+			row.querySelector('[data-act=keep]')?.addEventListener('click', () => { state.pendingDelete = null; renderList(); });
+			row.querySelector('[data-act=confirm]')?.addEventListener('click', () => deleteCombo(co));
+			list.appendChild(row);
+		}
+	}
+
+	function renderAll() {
+		renderStatus();
+		renderList();
+		renderBulk();
+	}
+
+	// ---------------------------------------------------------------- um por vez
+
+	function updatePreview() {
+		const tokens = KOFC.tokenize($('fNotation').value);
+		const p = $('preview');
+		if (!tokens.length) {
+			p.className = 'stage placeholder';
+			p.textContent = 'A prévia aparece aqui, do jeito que fica na tela do jogo.';
+		} else {
+			p.className = 'stage';
+			p.innerHTML = renderTokens(tokens);
+		}
+		const loose = looseText(tokens);
+		$('looseWarn').hidden = !loose.length;
+		$('looseWarn').textContent = loose.length ? 'Ficou como texto (não virou seta nem botão): ' + loose.join(', ') : '';
+	}
+
+	function setMsg(id, text, ok) {
+		const m = $(id);
+		m.textContent = text;
+		m.className = 'msg ' + (text ? (ok ? 'ok' : 'err') : '');
+	}
+
+	function resetForm() {
+		state.editing = null;
+		$('fNotation').value = '';
+		$('fName').value = '';
+		$('fNote').value = '';
+		$('btnAdd').textContent = 'Adicionar combo';
+		$('btnCancelEdit').hidden = true;
+		if (!$('fChar').value && state.selected) $('fChar').value = state.selected;
+		updatePreview();
+	}
+
+	function startEditing(ch, co) {
+		state.editing = { line: co.line, raw: co.raw, character: ch.name };
+		state.pendingDelete = null;
+		$('fChar').value = ch.name;
+		$('fNotation').value = co.notation;
+		$('fName').value = co.name;
+		$('fNote').value = co.note;
+		$('btnAdd').textContent = 'Salvar alterações';
+		$('btnCancelEdit').hidden = false;
+		selectTab('one');
+		updatePreview();
+		setMsg('msgOne', `Editando "${co.name}".`, true);
+		$('fNotation').focus();
+	}
+
+	function submitOne(ev) {
+		ev.preventDefault();
+		const character = KOFC.trim($('fChar').value);
+		let name = KOFC.trim($('fName').value);
+		const notation = $('fNotation').value, note = $('fNote').value;
+		if (!name && character) {
+			const ch = parsed.characters.find(c => c.name === character);
+			const count = ch ? ch.combos.length : 0;
+			name = 'Combo ' + (state.editing ? count : count + 1);
+		}
+		const problem = KOFC.validateCombo(character, name, notation, note);
+		if (problem) { setMsg('msgOne', problem, false); return; }
+		const line = KOFC.formatComboLine(name, notation, note);
+		let r;
+		if (!state.editing) r = KOFC.addCombo(state.text, character, line);
+		else if (state.editing.character === character) r = KOFC.replaceCombo(state.text, state.editing.line, state.editing.raw, line);
+		else {
+			r = KOFC.removeCombo(state.text, state.editing.line, state.editing.raw);
+			if (r.ok) r = KOFC.addCombo(r.text, character, line);
+		}
+		if (!r.ok) { setMsg('msgOne', r.error, false); resetForm(); return; }
+		const wasEditing = !!state.editing;
+		state.selected = character;
+		setText(r.text, true);
+		resetForm();
+		$('fChar').value = character;
+		setMsg('msgOne', wasEditing ? 'Alterações feitas. Falta salvar o arquivo.' : `"${name}" adicionado a ${character}. Falta salvar o arquivo.`, true);
+		$('fNotation').focus();
+	}
+
+	function deleteCombo(co) {
+		const r = KOFC.removeCombo(state.text, co.line, co.raw);
+		state.pendingDelete = null;
+		if (!r.ok) { setMsg('msgOne', r.error, false); renderList(); return; }
+		if (state.editing && state.editing.line === co.line) resetForm();
+		setText(r.text, true);
+		setMsg('msgOne', `"${co.name}" apagado. Falta salvar o arquivo.`, true);
+	}
+
+	function buildKeypad() {
+		const k = $('keypad');
+		const append = (piece, kind) => {
+			const f = $('fNotation');
+			f.value = KOFC.appendPiece(f.value, piece, kind);
+			updatePreview();
+		};
+		const key = (html, title, onClick, cls) => {
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.className = 'key' + (cls ? ' ' + cls : '');
+			b.innerHTML = html;
+			b.title = title;
+			b.setAttribute('aria-label', title);
+			b.addEventListener('click', onClick);
+			return b;
+		};
+		const row1 = document.createElement('div');
+		row1.className = 'keyrow';
+
+		const grid = document.createElement('div');
+		grid.className = 'grid3';
+		for (const d of '789456123') grid.appendChild(key(arrows(d), d === '5' ? 'neutro (5)' : `${DIR_NAME[d]} (${d})`, () => append(d, 'Direction')));
+		row1.appendChild(grid);
+
+		const mot = document.createElement('div');
+		mot.className = 'motions';
+		for (const [d, t] of [['236', 'meia-lua para frente'], ['214', 'meia-lua para trás'], ['623', 'Z: frente, baixo, diagonal'], ['421', 'Z invertido'],
+			['41236', 'meia-volta para frente'], ['63214', 'meia-volta para trás'], ['236236', 'duas meias-luas para frente'], ['214214', 'duas meias-luas para trás']])
+			mot.appendChild(key(arrows(d), `${t} (${d})`, () => append(d, 'Direction'), 'mot'));
+		row1.appendChild(mot);
+
+		const holds = document.createElement('div');
+		holds.className = 'holds';
+		for (const [d, t] of [['4', 'segurar trás'], ['1', 'segurar diagonal trás-baixo'], ['2', 'segurar baixo']])
+			holds.appendChild(key(arrows(d), `${t}: golpe de carga ([${d}])`, () => append(`[${d}]`, 'Direction'), 'hold'));
+		row1.appendChild(holds);
+		k.appendChild(row1);
+
+		const row2 = document.createElement('div');
+		row2.className = 'btnrow';
+		for (const [l, t] of [['A', 'A: soco fraco (LP)'], ['B', 'B: chute fraco (LK)'], ['C', 'C: soco forte (HP)'], ['D', 'D: chute forte (HK)'], ['P', 'P: qualquer soco'], ['K', 'K: qualquer chute']])
+			row2.appendChild(key(buttonHtml(l), `${t}. Dois seguidos = apertar juntos (ex.: AC)`, () => append(l, 'Button'), 'round'));
+		k.appendChild(row2);
+
+		const row3 = document.createElement('div');
+		row3.className = 'btnrow';
+		for (const [label, piece, kind, t] of [
+			['perto', 'cl.', 'Prefix', 'golpe de perto (cl.)'], ['longe', 'f.', 'Prefix', 'golpe de longe (f.)'],
+			['no ar', 'j.', 'Prefix', 'golpe no ar (j.)'], ['hop', 'h.', 'Prefix', 'golpe no hop, pulo curto (h.)'],
+			[', depois', ',', 'Connector', 'próximo golpe depois que o anterior termina (,)'], ['> cancela', '>', 'Connector', 'cancela o golpe anterior (>)'],
+			['>> super', '>>', 'Connector', 'cancelamento de super / MAX (>>)'], ['~ segue', '~', 'Connector', 'continuação do mesmo golpe (~)']])
+			row3.appendChild(key(esc(label), t, () => append(piece, kind), 'word'));
+		row3.appendChild(key('Apagar último', 'apaga a última peça da notação', () => { const f = $('fNotation'); f.value = KOFC.removeLastPiece(f.value); updatePreview(); }, 'word'));
+		row3.appendChild(key('Limpar', 'apaga a notação inteira', () => { $('fNotation').value = ''; updatePreview(); }, 'word'));
+		k.appendChild(row3);
+	}
+
+	// ---------------------------------------------------------------- vários de uma vez
+
+	let bulkItems = [];
+	function renderBulk() {
+		bulkItems = KOFC.parseBulk($('bText').value, $('bChar').value, parsed);
+		const ok = bulkItems.filter(i => i.status === 'ok').length;
+		const dup = bulkItems.filter(i => i.status === 'dup').length;
+		const err = bulkItems.filter(i => i.status === 'err').length;
+		$('btnAddMany').disabled = ok === 0;
+		$('btnAddMany').textContent = ok ? `Adicionar ${ok} combo(s)` : 'Adicionar';
+		const parts = [];
+		if (ok) parts.push(`${ok} pronto(s)`);
+		if (dup) parts.push(`${dup} repetido(s), serão pulados`);
+		if (err) parts.push(`${err} com problema`);
+		$('bSummary').textContent = bulkItems.length ? parts.join(' · ') : '';
+		$('bSummary').className = 'msg ' + (err ? 'err' : '');
+		$('bPreview').innerHTML = bulkItems.map(i => `<div class="bulk-item">
+			<div class="meta"><span class="tag ${i.status}">${{ ok: 'pronto', dup: 'repetido', err: 'problema' }[i.status]}</span>
+			<span class="who">${esc(i.character || '?')}</span><span>${esc(i.name || '')}</span><span class="note">linha ${i.lineNo}</span></div>
+			${i.tokens.length ? `<div class="stage">${renderTokens(i.tokens)}</div>` : ''}
+			${i.note ? `<div class="note">${esc(i.note)}</div>` : ''}
+			${i.message ? `<div class="msg ${i.status === 'err' ? 'err' : ''}">${esc(i.message)}</div>` : ''}</div>`).join('');
+	}
+
+	function addMany() {
+		let text = state.text, added = 0, last = null;
+		for (const i of bulkItems) {
+			if (i.status !== 'ok') continue;
+			text = KOFC.addCombo(text, i.character, KOFC.formatComboLine(i.name, i.notation, i.note)).text;
+			added++;
+			last = i.character;
+		}
+		if (!added) return;
+		if (last) state.selected = last;
+		$('bText').value = '';
+		setText(text, true);
+		setMsg('msgMany', `${added} combo(s) adicionado(s). Falta salvar o arquivo.`, true);
+	}
+
+	// ---------------------------------------------------------------- abas e eventos
+
+	function selectTab(which) {
+		const one = which === 'one';
+		$('tabOne').setAttribute('aria-selected', String(one));
+		$('tabMany').setAttribute('aria-selected', String(!one));
+		$('paneOne').hidden = !one;
+		$('paneMany').hidden = one;
+	}
+
+	function init() {
+		buildKeypad();
+		$('tabOne').addEventListener('click', () => selectTab('one'));
+		$('tabMany').addEventListener('click', () => selectTab('many'));
+		$('paneOne').addEventListener('submit', submitOne);
+		$('fNotation').addEventListener('input', updatePreview);
+		$('btnCancelEdit').addEventListener('click', () => { resetForm(); setMsg('msgOne', '', true); });
+		$('bText').addEventListener('input', renderBulk);
+		$('bChar').addEventListener('input', renderBulk);
+		$('btnAddMany').addEventListener('click', addMany);
+		$('btnOpen').addEventListener('click', openFile);
+		$('btnSave').addEventListener('click', saveFile);
+		$('btnCopy').addEventListener('click', copyText);
+		$('fileInput').addEventListener('change', e => { const f = e.target.files[0]; if (f) loadFile(f, null); e.target.value = ''; });
+
+		document.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+		document.addEventListener('drop', e => {
+			const f = e.dataTransfer && e.dataTransfer.files[0];
+			if (!f) return;
+			e.preventDefault();
+			loadFile(f, null);
+		});
+		window.addEventListener('beforeunload', e => { if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+		renderAll();
+		resetForm();
+
+		// Rascunho de uma visita anterior que não foi salvo
+		let draft = null;
+		try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (e) { draft = null; }
+		if (draft && typeof draft.text === 'string' && draft.text) {
+			const when = new Date(draft.time).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+			showBanner(`Você tem alterações que não foram salvas (${esc(when)}${draft.fileName ? ', ' + esc(draft.fileName) : ''}).`, [
+				['Recuperar', () => {
+					state.bom = !!draft.bom; state.fileName = draft.fileName || null; state.opened = !!draft.opened;
+					setText(draft.text, true);
+					showBanner('Rascunho recuperado. Para gravar no arquivo, clique em Salvar arquivo' + (draft.opened ? ' (no Firefox, ele será baixado).' : '.'), []);
+				}, true],
+				['Descartar', () => { try { localStorage.removeItem(DRAFT_KEY); } catch (e) { /* ignorado */ } hideBanner(); }],
+			]);
+		}
+	}
+
+	init();
+})();
+</script>
+</body>
+</html>

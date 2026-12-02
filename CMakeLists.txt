@@ -22,6 +22,7 @@ endif()
 enable_testing()
 add_executable(kofc_tests tests/test_main.cpp)
 target_link_libraries(kofc_tests PRIVATE kofc_core)
+target_compile_definitions(kofc_tests PRIVATE KOFC_CASES_FILE="${CMAKE_SOURCE_DIR}/tests/notation_cases.tsv")
 add_test(NAME kofc_tests COMMAND kofc_tests)
 
 # Addon do ReShade (só para Windows; roda no Linux pelo Proton).

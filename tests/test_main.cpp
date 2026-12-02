@@ -3,6 +3,7 @@
 #include "notation.hpp"
 
 #include <cstdio>
+#include <fstream>
 #include <string>
 
 static int g_failed = 0;
@@ -19,38 +20,27 @@ static void expect_eq(const std::string &got, const std::string &want, const cha
 #define EXPECT_EQ(got, want) expect_eq((got), (want), #got, __LINE__)
 #define TOK(s) kofc::describe(kofc::tokenize(s))
 
-static void test_numpad()
+// Casos compartilhados com o editor HTML (tests/notation_cases.tsv): os dois leitores precisam concordar.
+static void test_shared_cases()
 {
-	EXPECT_EQ(TOK("2B 2A > 236A"), "M:2 B:B M:2 B:A > M:236 B:A");
-	EXPECT_EQ(TOK("cl.C > 6B > 214AC"), "pre:perto B:C > M:6 B:B > M:214 B:AC");
-	EXPECT_EQ(TOK("j.D, 5C"), "pre:no ar B:D , M:5 B:C");
-	EXPECT_EQ(TOK("236236AC"), "M:236236 B:AC");
-	EXPECT_EQ(TOK("[4]6A"), "H:4 M:6 B:A");
-	EXPECT_EQ(TOK("2B x3"), "M:2 B:B x3");
-	EXPECT_EQ(TOK("2A xx 623C"), "M:2 B:A > M:623 B:C");
-	EXPECT_EQ(TOK("LP, HK -> 236HP"), "B:A , B:D > M:236 B:C");
-	EXPECT_EQ(TOK("f.C > BC, run"), "pre:longe B:C > B:BC , L:corre");
-	EXPECT_EQ(TOK("MAX: 2B > 214A"), "L:MAX txt:: M:2 B:B > M:214 B:A");
-	EXPECT_EQ(TOK("2A → 236B"), "M:2 B:A > M:236 B:B");
-}
-
-// Trechos reais de combos da SuperCombo Wiki usados no app do KOF 2002.
-static void test_supercombo()
-{
-	EXPECT_EQ(TOK("cr.B, cr.B >"), "pre:agachado B:B , pre:agachado B:B >");
-	EXPECT_EQ(TOK("DM qcb db f + P {1 stock}"), "L:DM M:214 M:1 M:6 B:P dmg:1 stock");
-	EXPECT_EQ(TOK("df + A (1) >"), "M:3 B:A hit:1 >");
-	EXPECT_EQ(TOK("qcb + A {20%}"), "M:214 B:A dmg:20%");
-	EXPECT_EQ(TOK("hcf + P,"), "M:41236 B:P ,");
-	EXPECT_EQ(TOK("qcf qcf + AC > BCD {Max Mode + 1 stock}"), "M:236 M:236 B:AC > B:BCD dmg:Max Mode + 1 stock");
-	EXPECT_EQ(TOK("run df + A, hj.C (Timing required.) {45%}"),
-		"L:corre M:3 B:A , pre:hyper pulo B:C note:Timing required. dmg:45%");
-	EXPECT_EQ(TOK("air qcf + K, P >> (Corner.) {25%}"), "L:no ar M:236 B:K , B:P >> note:Corner. dmg:25%");
-	EXPECT_EQ(TOK("(S)DM qcb db f + K/BD"), "L:(S) L:DM M:214 M:1 M:6 B:K / B:BD");
-	EXPECT_EQ(TOK("qcfx2+AC"), "M:236236 B:AC");
-	EXPECT_EQ(TOK("2xqcf + A"), "M:236236 B:A");
-	EXPECT_EQ(TOK("(db) f + A"), "H:1 M:6 B:A");
-	EXPECT_EQ(TOK("cl.C (1) >> BC"), "pre:perto B:C hit:1 >> B:BC");
+	std::ifstream in(KOFC_CASES_FILE);
+	if (!in) {
+		++g_total;
+		++g_failed;
+		std::printf("FALHOU: não abri %s\n", KOFC_CASES_FILE);
+		return;
+	}
+	std::string line;
+	int line_no = 0;
+	while (std::getline(in, line)) {
+		++line_no;
+		if (!line.empty() && line.back() == '\r') line.pop_back();
+		if (line.empty() || line[0] == '#') continue;
+		const size_t tab = line.find('\t');
+		if (tab == std::string::npos) continue;
+		const std::string input = line.substr(0, tab), want = line.substr(tab + 1);
+		expect_eq(TOK(input), want, ("notation_cases.tsv: " + input).c_str(), line_no);
+	}
 }
 
 static void test_mirror()
@@ -190,8 +180,7 @@ static void test_edit()
 
 int main()
 {
-	test_numpad();
-	test_supercombo();
+	test_shared_cases();
 	test_mirror();
 	test_file();
 	test_keypad();

@@ -1,0 +1,33 @@
+# Casos do leitor de notação, usados pelos testes do addon (C++) e do editor HTML (JavaScript).
+# Formato: notação<TAB>resultado esperado de describe()
+# Numérica (KOF XV)
+2B 2A > 236A	M:2 B:B M:2 B:A > M:236 B:A
+cl.C > 6B > 214AC	pre:perto B:C > M:6 B:B > M:214 B:AC
+j.D, 5C	pre:no ar B:D , M:5 B:C
+236236AC	M:236236 B:AC
+[4]6A	H:4 M:6 B:A
+2B x3	M:2 B:B x3
+2A xx 623C	M:2 B:A > M:623 B:C
+LP, HK -> 236HP	B:A , B:D > M:236 B:C
+f.C > BC, run	pre:longe B:C > B:BC , L:corre
+MAX: 2B > 214A	L:MAX txt:: M:2 B:B > M:214 B:A
+2A → 236B	M:2 B:A > M:236 B:B
+h.C ~ 6A	pre:hop B:C ~ M:6 B:A
+2B (1) {35%}	M:2 B:B hit:1 dmg:35%
+# Trechos reais de combos da SuperCombo Wiki (guia do KOF 2002)
+cr.B, cr.B >	pre:agachado B:B , pre:agachado B:B >
+DM qcb db f + P {1 stock}	L:DM M:214 M:1 M:6 B:P dmg:1 stock
+df + A (1) >	M:3 B:A hit:1 >
+qcb + A {20%}	M:214 B:A dmg:20%
+hcf + P,	M:41236 B:P ,
+qcf qcf + AC > BCD {Max Mode + 1 stock}	M:236 M:236 B:AC > B:BCD dmg:Max Mode + 1 stock
+run df + A, hj.C (Timing required.) {45%}	L:corre M:3 B:A , pre:hyper pulo B:C note:Timing required. dmg:45%
+air qcf + K, P >> (Corner.) {25%}	L:no ar M:236 B:K , B:P >> note:Corner. dmg:25%
+(S)DM qcb db f + K/BD	L:(S) L:DM M:214 M:1 M:6 B:K / B:BD
+qcfx2+AC	M:236236 B:AC
+2xqcf + A	M:236236 B:A
+(db) f + A	H:1 M:6 B:A
+cl.C (1) >> BC	pre:perto B:C hit:1 >> B:BC
+# Texto livre e acentos
+2B (no canto) ação	M:2 B:B note:no canto txt:ação
+100% 2A	txt:100% M:2 B:A
