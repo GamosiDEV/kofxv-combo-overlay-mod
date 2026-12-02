@@ -1,5 +1,7 @@
 #include "combofile.hpp"
 
+#include <cstdlib>
+
 namespace kofc {
 namespace {
 
@@ -47,6 +49,61 @@ void append_utf8(std::string &out, unsigned cp)
 bool is_blank_or_comment(const std::string &trimmed)
 {
 	return trimmed.empty() || trimmed[0] == '#' || trimmed.compare(0, 2, "//") == 0;
+}
+
+bool is_meta(const std::string &trimmed) { return !trimmed.empty() && trimmed[0] == '@'; }
+
+// Chave sem acentos e em minúsculas: "Posição" -> "posicao"
+std::string meta_key(const std::string &key)
+{
+	std::string out;
+	for (size_t i = 0; i < key.size(); ++i) {
+		const unsigned char c = static_cast<unsigned char>(key[i]);
+		if (c == 0xC3 && i + 1 < key.size()) {
+			const unsigned char d = static_cast<unsigned char>(key[++i]) | 0x20; // maiúscula -> minúscula
+			if (d >= 0xA0 && d <= 0xA5) out += 'a';      // à á â ã ä å
+			else if (d >= 0xA8 && d <= 0xAB) out += 'e'; // è é ê ë
+			else if (d >= 0xAC && d <= 0xAF) out += 'i';
+			else if (d >= 0xB2 && d <= 0xB6) out += 'o';
+			else if (d >= 0xB9 && d <= 0xBC) out += 'u';
+			else if (d == 0xA7) out += 'c';
+			continue;
+		}
+		out += static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+	}
+	return out;
+}
+
+// "notação | texto"
+void split_bar(const std::string &value, std::string &left, std::string &right)
+{
+	const size_t bar = value.find('|');
+	left = trim(bar == std::string::npos ? value : value.substr(0, bar));
+	right = bar == std::string::npos ? std::string() : trim(value.substr(bar + 1));
+}
+
+void apply_meta(Combo &combo, const std::string &key, const std::string &value)
+{
+	const std::string k = meta_key(key);
+	std::string a, b;
+	if (k == "barras" || k == "barra") combo.cost = parse_cost(value);
+	else if (k == "tipo") combo.kind = meta_key(value) == "final" ? "final" : meta_key(value) == "inicio" ? "início" : value;
+	else if (k == "posicao") combo.position = value;
+	else if (k == "dano") combo.damage = value;
+	else if (k == "grupo") combo.group = value;
+	else if (k == "dica") combo.tip += (combo.tip.empty() ? "" : " ") + value;
+	else if (k == "nota") { if (!value.empty()) combo.notes.push_back(value); }
+	else if (k == "passo") {
+		split_bar(value, a, b);
+		if (!a.empty()) combo.steps.push_back({a, b});
+	} else if (k == "variacao") combo.variations.push_back({value, {}});
+	else if (k == "opcao") {
+		split_bar(value, a, b);
+		if (a.empty()) return;
+		if (combo.variations.empty()) combo.variations.push_back({"Início do combo", {}});
+		combo.variations.back().options.push_back({a, b});
+	}
+	// chaves desconhecidas são ignoradas (arquivos de versões novas continuam abrindo)
 }
 
 // "[Personagem]" ou "== Personagem ==". Devolve true se a linha (já sem espaços nas pontas) é um cabeçalho.
@@ -97,6 +154,7 @@ ComboFile parse_combo_file(const std::string &bytes)
 
 	const size_t none = static_cast<size_t>(-1);
 	size_t current = none; // índice do personagem atual
+	int last_combo_line = -1; // as linhas "@" valem para o combo logo acima
 	int line_no = 0;
 	size_t pos = 0;
 	while (pos <= text.size()) {
@@ -107,6 +165,21 @@ ComboFile parse_combo_file(const std::string &bytes)
 		++line_no;
 
 		if (is_blank_or_comment(line)) continue;
+
+		// "@chave: valor": informação do combo de cima
+		if (is_meta(line)) {
+			Character *owner = current == none ? nullptr : &file.characters[current];
+			if (owner == nullptr || owner->combos.empty() || last_combo_line < 0) {
+				file.problems.push_back({line_no, "linha com @ sem um combo logo acima"});
+				continue;
+			}
+			const size_t colon = line.find(':');
+			const std::string key = trim(line.substr(1, colon == std::string::npos ? std::string::npos : colon - 1));
+			const std::string value = colon == std::string::npos ? std::string() : trim(line.substr(colon + 1));
+			apply_meta(owner->combos.back(), key, value);
+			continue;
+		}
+		last_combo_line = -1;
 
 		std::string header;
 		if (header_of(line, header)) {
@@ -150,10 +223,50 @@ ComboFile parse_combo_file(const std::string &bytes)
 		}
 		Character &ch = file.characters[current];
 		if (combo.name.empty()) combo.name = "Combo " + std::to_string(ch.combos.size() + 1);
-		combo.tokens = tokenize(combo.notation);
 		ch.combos.push_back(std::move(combo));
+		last_combo_line = line_no;
 	}
+	// Desenho de cada combo com a 1ª opção das variações (as linhas "@" já foram lidas).
+	for (Character &ch : file.characters)
+		for (Combo &combo : ch.combos) combo.tokens = tokenize(resolve_notation(combo, {}));
 	return file;
+}
+
+std::string resolve_notation(const Combo &combo, const std::vector<int> &selection)
+{
+	std::string out;
+	const std::string &s = combo.notation;
+	for (size_t i = 0; i < s.size(); ++i) {
+		if (s[i] == '$' && i + 1 < s.size() && s[i + 1] >= '1' && s[i + 1] <= '9') {
+			const size_t v = static_cast<size_t>(s[i + 1] - '1');
+			const Variation *var = v < combo.variations.size() ? &combo.variations[v] : nullptr;
+			if (var != nullptr && !var->options.empty()) {
+				const int pick = v < selection.size() ? selection[v] : 0;
+				const size_t o = pick >= 0 && static_cast<size_t>(pick) < var->options.size() ? static_cast<size_t>(pick) : 0;
+				out += var->options[o].notation;
+			} else {
+				out += "(início a confirmar)";
+			}
+			++i;
+			continue;
+		}
+		out += s[i];
+	}
+	return out;
+}
+
+double parse_cost(const std::string &text)
+{
+	std::string t = trim(text);
+	const size_t half = t.find("\xC2\xBD"); // ½
+	if (half != std::string::npos) t.replace(half, 2, "0.5");
+	for (char &c : t)
+		if (c == ',') c = '.';
+	if (meta_key(t).compare(0, 8, "sem barr") == 0) return 0.0;
+	char *end = nullptr;
+	const double v = std::strtod(t.c_str(), &end);
+	if (end == t.c_str() || v < 0.0) return -1.0;
+	return v;
 }
 
 // ---------------------------------------------------------------- edição do arquivo
@@ -219,8 +332,8 @@ std::string validate_combo(const std::string &character, const std::string &name
 	if (has_any(c, "[]\r\n")) return "O nome do personagem não pode ter colchetes.";
 	if (n.empty()) return "Dê um nome para o combo.";
 	if (has_any(n, ":|\r\n")) return "O nome do combo não pode ter \":\" nem \"|\".";
-	if (n[0] == '#' || n[0] == '[' || n.compare(0, 2, "==") == 0 || n.compare(0, 2, "//") == 0)
-		return "O nome do combo não pode começar com #, [, == ou //.";
+	if (n[0] == '#' || n[0] == '[' || n[0] == '@' || n.compare(0, 2, "==") == 0 || n.compare(0, 2, "//") == 0)
+		return "O nome do combo não pode começar com #, [, @, == ou //.";
 	if (x.empty()) return "Escreva a notação do combo.";
 	if (has_any(x, "|\r\n")) return "A notação não pode ter \"|\" (ele separa a observação).";
 	if (has_any(note, "\r\n")) return "A observação precisa ficar numa linha só.";
@@ -280,7 +393,9 @@ EditResult remove_combo(const std::string &bytes, int line, const std::string &e
 	Lines l = split_lines(bytes);
 	if (!line_matches(l, line, expected_old))
 		return fail("O arquivo mudou desde que ele foi carregado. Recarreguei: confira o combo e tente de novo.");
-	l.lines.erase(l.lines.begin() + (line - 1));
+	size_t end = static_cast<size_t>(line);
+	while (end < l.lines.size() && is_meta(trim(l.lines[end]))) ++end;
+	l.lines.erase(l.lines.begin() + (line - 1), l.lines.begin() + static_cast<std::ptrdiff_t>(end));
 	return {true, join_lines(l), {}, 0};
 }
 

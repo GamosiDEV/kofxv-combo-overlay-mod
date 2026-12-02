@@ -43,6 +43,19 @@ cmake --build build --config Release
 
 A DLL sai em `build\Release\kof_combos.addon64`.
 
+## Atualizar os combos do guia (kof-guia.txt)
+
+O `combos/kof-guia.txt` é gerado a partir do `index.html` do [kof-xv-guia](https://github.com/GamosiDEV/kof-xv-guia). O script abre o guia num Chromium e roda as funções do próprio guia (`collectCombos`, `pt`...). Assim, os inícios resolvidos, as traduções e os dados saem iguais aos do guia.
+
+```bash
+git clone https://github.com/GamosiDEV/kof-xv-guia.git ../kof-xv-guia
+npm install --no-save playwright-core
+npx playwright-core install chromium
+node tools/importar-guia.mjs ../kof-xv-guia/index.html
+```
+
+Variáveis opcionais: `PLAYWRIGHT_CORE` (pasta do pacote) e `CHROME` (executável do Chromium). Depois, `scripts/build.sh` roda os testes. Um deles abre o arquivo gerado e confere que não há linha com problema.
+
 ## Atualizar o ReShade
 
 O addon só funciona com a versão do ImGui que o ReShade usa (o cabeçalho `reshade_overlay.hpp` confere isso na compilação). Para trocar de versão, mude `RESHADE_TAG` e `IMGUI_COMMIT` em `scripts/fetch_deps.sh`. O commit do ImGui é o do submódulo `deps/imgui` na tag do ReShade:
@@ -63,4 +76,7 @@ git ls-remote https://github.com/crosire/reshade.git refs/tags/vX.Y.Z
 | `tests/notation_cases.tsv` | casos de notação usados pelos testes do C++ e do JavaScript, para o jogo e o editor desenharem igual |
 | `tools/editor-de-combos.html` | editor fora do jogo; o leitor dele (`<script id="kofc-core">`) é um port de `notation.cpp` e `combofile.cpp` |
 | `tests/editor_test.mjs` | testes do leitor do editor HTML (`node tests/editor_test.mjs`) |
+| `src/inputs.*`, `src/tracker.*` | histórico de comandos, mapeamento de botões e marcação dos passos |
+| `src/library.*` | junta seus combos e os do guia, categorias de barras e "como executar" |
+| `tools/importar-guia.mjs` | gera `combos/kof-guia.txt` a partir do kof-xv-guia |
 | `combos/kof-combos.txt` | arquivo de exemplo, embutido na DLL e criado na primeira vez que o addon roda |

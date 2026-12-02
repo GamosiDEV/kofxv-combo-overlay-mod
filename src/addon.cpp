@@ -17,18 +17,21 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "combofile.hpp"
 #include "inputs.hpp"
 #include "tracker.hpp"
+#include "library.hpp"
 
 extern "C" __declspec(dllexport) const char *NAME = "KOF Combos";
 extern "C" __declspec(dllexport) const char *DESCRIPTION =
 	"Mostra na tela os combos que você escreveu em kof-combos.txt, para consultar durante o treino. "
-	"F5 mostra/esconde, F6/F7 troca o combo, Shift+F6/F7 troca o personagem, F8 troca o lado, "
-	"F9 mostra o histórico de comandos, Shift+F9 configura os botões.";
+	"F5 mostra/esconde, F6/F7 troca o combo, Ctrl+F6/F7 a categoria de barras, Shift+F6/F7 o personagem, "
+	"F3 a opção de início, F4 mostra como executar, F8 troca o lado, F9 o histórico de comandos, Shift+F9 configura os botões.";
 
 namespace {
 
@@ -47,19 +50,38 @@ struct State {
 	bool template_written = false;
 	std::string load_error; // problema ao abrir o arquivo (não de conteúdo)
 
-	kofc::ComboFile file;
-	int character = 0;
-	int combo = 0;
-	std::string wanted_character; // nome salvo na configuração, aplicado depois de carregar o arquivo
+	kofc::ComboFile file; // seus combos (kof-combos.txt): é o que o editor altera
+
+	// Combos do guia (kof-guia.txt, só leitura)
+	std::wstring guide_path;
+	bool guide_have_time = false;
+	FILETIME guide_time{};
+	bool guide_found = false;
+	std::string guide_error;
+	kofc::ComboFile guide;
+	bool use_guide = true;
+
+	// O que aparece na tela: seus combos + guia, por personagem
+	std::vector<kofc::LibraryCharacter> lib;
+	int character = 0; // índice em lib
+	int category = 0;  // 0 = todos; k = categories_of(personagem)[k - 1]
+	int combo = 0;     // índice na lista filtrada pela categoria
+	bool restore_pending = true; // aplicar a seleção salva no ReShade.ini depois do primeiro carregamento
+	std::string wanted_character, wanted_category, wanted_combo_name;
 	int wanted_combo = 0;
+
+	// Variações (início do combo etc.) do combo da tela
+	std::string variation_key;
+	std::vector<int> variation_sel;
+	bool show_details = false; // F4: como executar, dica e notas
 
 	bool config_loaded = false;
 	bool visible = true;
 	bool mirrored = false;
 	float scale = 1.0f;
 	float opacity = 0.70f;
-	float pos_x = 0.5f;
-	float pos_y = 0.70f;
+	float pos_x = 0.02f; // canto superior esquerdo da caixa (ela cresce para a direita e para baixo)
+	float pos_y = 0.55f;
 
 	// Controle e histórico de comandos
 	bool show_history = false; // o histórico aparece sozinho ao configurar os botões; F9 liga quando quiser
@@ -114,17 +136,83 @@ bool read_file(const std::wstring &path, std::string &out)
 
 int clamp_index(int i, int count) { return count <= 0 ? 0 : std::clamp(i, 0, count - 1); }
 
-const kofc::Character *current_character()
+const kofc::LibraryCharacter *current_character()
 {
-	if (g.file.characters.empty()) return nullptr;
-	return &g.file.characters[static_cast<size_t>(clamp_index(g.character, static_cast<int>(g.file.characters.size())))];
+	if (g.lib.empty()) return nullptr;
+	return &g.lib[static_cast<size_t>(clamp_index(g.character, static_cast<int>(g.lib.size())))];
+}
+
+std::vector<std::string> current_categories()
+{
+	const kofc::LibraryCharacter *ch = current_character();
+	return ch != nullptr ? kofc::categories_of(*ch) : std::vector<std::string>();
+}
+
+// "" = todos
+std::string current_category_label()
+{
+	const std::vector<std::string> cats = current_categories();
+	if (g.category <= 0 || cats.empty()) return std::string();
+	return cats[static_cast<size_t>(clamp_index(g.category - 1, static_cast<int>(cats.size())))];
+}
+
+std::vector<size_t> current_filtered()
+{
+	const kofc::LibraryCharacter *ch = current_character();
+	return ch != nullptr ? kofc::filter_combos(*ch, current_category_label()) : std::vector<size_t>();
+}
+
+const kofc::LibraryCombo *current_entry()
+{
+	const kofc::LibraryCharacter *ch = current_character();
+	const std::vector<size_t> list = current_filtered();
+	if (ch == nullptr || list.empty()) return nullptr;
+	return &ch->combos[list[static_cast<size_t>(clamp_index(g.combo, static_cast<int>(list.size())))]];
 }
 
 const kofc::Combo *current_combo()
 {
-	const kofc::Character *c = current_character();
-	if (c == nullptr || c->combos.empty()) return nullptr;
-	return &c->combos[static_cast<size_t>(clamp_index(g.combo, static_cast<int>(c->combos.size())))];
+	const kofc::LibraryCombo *e = current_entry();
+	return e != nullptr ? e->combo : nullptr;
+}
+
+// Seleção pelo nome do personagem, da categoria e do combo (sobrevive a recarregar os arquivos).
+void select_by_names(const std::string &character, const std::string &category, const std::string &combo_name, const std::string &combo_notation, int fallback_combo)
+{
+	auto lower = [](std::string t) { for (char &c : t) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a'); return t; };
+	g.character = clamp_index(g.character, static_cast<int>(g.lib.size()));
+	for (size_t i = 0; i < g.lib.size(); ++i)
+		if (lower(g.lib[i].name) == lower(character)) g.character = static_cast<int>(i);
+	g.category = 0;
+	const std::vector<std::string> cats = current_categories();
+	for (size_t k = 0; k < cats.size(); ++k)
+		if (cats[k] == category) g.category = static_cast<int>(k) + 1;
+	const kofc::LibraryCharacter *ch = current_character();
+	const std::vector<size_t> list = current_filtered();
+	g.combo = clamp_index(fallback_combo, static_cast<int>(list.size()));
+	if (ch != nullptr && !combo_name.empty())
+		for (size_t k = 0; k < list.size(); ++k) {
+			const kofc::Combo *c = ch->combos[list[k]].combo;
+			if (c->name == combo_name && (combo_notation.empty() || c->notation == combo_notation)) { g.combo = static_cast<int>(k); break; }
+		}
+}
+
+void rebuild_library()
+{
+	std::string ch_name, cat, combo_name, combo_notation;
+	int combo_index = g.combo;
+	if (g.restore_pending) {
+		ch_name = g.wanted_character;
+		cat = g.wanted_category;
+		combo_name = g.wanted_combo_name;
+		combo_index = g.wanted_combo;
+	} else {
+		if (const kofc::LibraryCharacter *c = current_character()) ch_name = c->name;
+		cat = current_category_label();
+		if (const kofc::Combo *c = current_combo()) { combo_name = c->name; combo_notation = c->notation; }
+	}
+	g.lib = kofc::build_library(g.file, g.use_guide && g.guide_found ? &g.guide : nullptr);
+	select_by_names(ch_name, cat, combo_name, combo_notation, combo_index);
 }
 
 // ---------------------------------------------------------------- configuração (ReShade.ini)
@@ -135,12 +223,16 @@ void save_config()
 	reshade::set_config_value(nullptr, kSection, "RightSide", g.mirrored);
 	reshade::set_config_value(nullptr, kSection, "Scale", g.scale);
 	reshade::set_config_value(nullptr, kSection, "Opacity", g.opacity);
-	reshade::set_config_value(nullptr, kSection, "PosX", g.pos_x);
-	reshade::set_config_value(nullptr, kSection, "PosY", g.pos_y);
-	if (const kofc::Character *c = current_character()) {
+	reshade::set_config_value(nullptr, kSection, "PanelLeft", g.pos_x);
+	reshade::set_config_value(nullptr, kSection, "PanelTop", g.pos_y);
+	if (const kofc::LibraryCharacter *c = current_character()) {
 		reshade::set_config_value(nullptr, kSection, "Character", c->name.c_str());
+		reshade::set_config_value(nullptr, kSection, "Category", current_category_label().c_str());
 		reshade::set_config_value(nullptr, kSection, "Combo", g.combo);
+		if (const kofc::Combo *co = current_combo()) reshade::set_config_value(nullptr, kSection, "ComboName", co->name.c_str());
 	}
+	reshade::set_config_value(nullptr, kSection, "UseGuide", g.use_guide);
+	reshade::set_config_value(nullptr, kSection, "ShowDetails", g.show_details);
 	reshade::set_config_value(nullptr, kSection, "ShowInputHistory", g.show_history);
 	reshade::set_config_value(nullptr, kSection, "ShowShortcutHint", g.show_hint);
 	reshade::set_config_value(nullptr, kSection, "TrackSteps", g.track);
@@ -154,12 +246,14 @@ void load_config()
 	reshade::get_config_value(nullptr, kSection, "RightSide", g.mirrored);
 	reshade::get_config_value(nullptr, kSection, "Scale", g.scale);
 	reshade::get_config_value(nullptr, kSection, "Opacity", g.opacity);
-	reshade::get_config_value(nullptr, kSection, "PosX", g.pos_x);
-	reshade::get_config_value(nullptr, kSection, "PosY", g.pos_y);
+	reshade::get_config_value(nullptr, kSection, "PanelLeft", g.pos_x);
+	reshade::get_config_value(nullptr, kSection, "PanelTop", g.pos_y);
 	char name[256] = {};
 	size_t size = sizeof(name);
 	if (reshade::get_config_value(nullptr, kSection, "Character", name, &size)) g.wanted_character = name;
 	reshade::get_config_value(nullptr, kSection, "Combo", g.wanted_combo);
+	reshade::get_config_value(nullptr, kSection, "UseGuide", g.use_guide);
+	reshade::get_config_value(nullptr, kSection, "ShowDetails", g.show_details);
 	// Valores com vírgula viram lista no ReShade.ini e voltam com os itens separados por '\0':
 	// junta de novo com vírgula (assim a configuração gravada no formato antigo continua valendo).
 	auto read_text = [](const char *key, std::string &out) {
@@ -176,6 +270,8 @@ void load_config()
 	reshade::get_config_value(nullptr, kSection, "ShowShortcutHint", g.show_hint);
 	reshade::get_config_value(nullptr, kSection, "TrackSteps", g.track);
 	std::string text;
+	if (read_text("Category", text)) g.wanted_category = text;
+	if (read_text("ComboName", text)) g.wanted_combo_name = text;
 	if (read_text("Buttons", text)) g.mapping = kofc::ButtonMapping::from_string(text);
 	if (read_text("KeyboardDirections", text)) g.kbd = kofc::KeyboardDirections::from_string(text);
 	g.scale = std::clamp(g.scale, 0.4f, 3.0f);
@@ -184,28 +280,17 @@ void load_config()
 	g.pos_y = std::clamp(g.pos_y, 0.0f, 1.0f);
 }
 
-// ---------------------------------------------------------------- arquivo de combos
+// ---------------------------------------------------------------- arquivos de combos
 
-void apply_selection_by_name(const std::string &name, int combo)
-{
-	for (size_t i = 0; i < g.file.characters.size(); ++i) {
-		if (g.file.characters[i].name == name) {
-			g.character = static_cast<int>(i);
-			g.combo = clamp_index(combo, static_cast<int>(g.file.characters[i].combos.size()));
-			return;
-		}
-	}
-	g.character = clamp_index(g.character, static_cast<int>(g.file.characters.size()));
-	g.combo = 0;
-}
-
-// Confere o arquivo uma vez por segundo e recarrega quando ele muda.
+// Confere os arquivos uma vez por segundo e recarrega o que mudou.
 void poll_file(bool force)
 {
 	const ULONGLONG now = GetTickCount64();
 	if (!force && now - g.last_check < 1000) return;
 	g.last_check = now;
+	bool changed = false;
 
+	// Seus combos (kof-combos.txt)
 	WIN32_FILE_ATTRIBUTE_DATA info{};
 	if (!GetFileAttributesExW(g.path.c_str(), GetFileExInfoStandard, &info)) {
 		// Primeira vez: cria o arquivo com as instruções, para a pessoa só abrir e escrever.
@@ -219,32 +304,52 @@ void poll_file(bool force)
 			}
 		}
 		g.load_error = "Arquivo não encontrado: " + g.path_utf8;
-		g.have_write_time = false;
-		return;
+		if (g.have_write_time) {
+			g.have_write_time = false;
+			g.file = {};
+			changed = true;
+		}
+	} else if (force || !g.have_write_time || CompareFileTime(&info.ftLastWriteTime, &g.write_time) != 0) {
+		std::string bytes;
+		if (!read_file(g.path, bytes)) {
+			// O editor pode estar no meio do salvamento; tenta de novo no próximo segundo.
+			g.load_error = "Não consegui abrir o arquivo (ele está aberto em outro programa?)";
+		} else {
+			g.write_time = info.ftLastWriteTime;
+			g.have_write_time = true;
+			g.load_error.clear();
+			g.file = kofc::parse_combo_file(bytes);
+			changed = true;
+		}
 	}
-	if (!force && g.have_write_time && CompareFileTime(&info.ftLastWriteTime, &g.write_time) == 0) return;
 
-	std::string bytes;
-	if (!read_file(g.path, bytes)) {
-		// O editor pode estar no meio do salvamento; tenta de novo no próximo segundo.
-		g.load_error = "Não consegui abrir o arquivo (ele está aberto em outro programa?)";
-		return;
+	// Combos do guia (kof-guia.txt): opcional, só leitura
+	WIN32_FILE_ATTRIBUTE_DATA ginfo{};
+	if (!GetFileAttributesExW(g.guide_path.c_str(), GetFileExInfoStandard, &ginfo)) {
+		if (g.guide_found) {
+			g.guide_found = false;
+			g.guide = {};
+			changed = true;
+		}
+		g.guide_have_time = false;
+	} else if (force || !g.guide_have_time || CompareFileTime(&ginfo.ftLastWriteTime, &g.guide_time) != 0) {
+		std::string bytes;
+		if (read_file(g.guide_path, bytes)) {
+			g.guide_time = ginfo.ftLastWriteTime;
+			g.guide_have_time = true;
+			g.guide = kofc::parse_combo_file(bytes);
+			g.guide_found = true;
+			g.guide_error.clear();
+			changed = true;
+		} else {
+			g.guide_error = "Não consegui abrir o kof-guia.txt.";
+		}
 	}
-	g.write_time = info.ftLastWriteTime;
-	g.have_write_time = true;
-	g.load_error.clear();
 
-	std::string keep_name;
-	int keep_combo = g.combo;
-	if (!g.wanted_character.empty()) {
-		keep_name = g.wanted_character;
-		keep_combo = g.wanted_combo;
-		g.wanted_character.clear();
-	} else if (const kofc::Character *c = current_character()) {
-		keep_name = c->name;
+	if (changed || g.restore_pending) {
+		rebuild_library();
+		g.restore_pending = false;
 	}
-	g.file = kofc::parse_combo_file(bytes);
-	apply_selection_by_name(keep_name, keep_combo);
 }
 
 // ---------------------------------------------------------------- controle (XInput) e teclado
@@ -488,30 +593,69 @@ void update_calibration(reshade::api::effect_runtime *rt, const RawInput &raw)
 
 // ---------------------------------------------------------------- atalhos
 
+int wrap(int value, int count) { return count <= 0 ? 0 : ((value % count) + count) % count; }
+
 void step_combo(int delta)
 {
-	const kofc::Character *c = current_character();
-	if (c == nullptr || c->combos.empty()) return;
-	const int n = static_cast<int>(c->combos.size());
-	g.combo = ((clamp_index(g.combo, n) + delta) % n + n) % n;
+	const int n = static_cast<int>(current_filtered().size());
+	if (n > 0) g.combo = wrap(clamp_index(g.combo, n) + delta, n);
 }
 
 void step_character(int delta)
 {
-	const int n = static_cast<int>(g.file.characters.size());
+	const int n = static_cast<int>(g.lib.size());
 	if (n == 0) return;
-	g.character = ((clamp_index(g.character, n) + delta) % n + n) % n;
+	const std::string category = current_category_label(); // fica na mesma categoria, se o outro personagem tiver
+	g.character = wrap(clamp_index(g.character, n) + delta, n);
+	select_by_names(g.lib[static_cast<size_t>(g.character)].name, category, std::string(), std::string(), 0);
+}
+
+// Categorias: 0 = todos, depois as de barras e as outras
+void step_category(int delta)
+{
+	const int n = static_cast<int>(current_categories().size()) + 1;
+	g.category = wrap(g.category + delta, n);
 	g.combo = 0;
+}
+
+// Variações do combo da tela: a escolhida de cada uma (reinicia quando o combo muda)
+std::vector<int> &variation_selection(const kofc::Combo *co)
+{
+	const std::string key = co != nullptr ? co->name + '\n' + co->notation : std::string();
+	if (key != g.variation_key) {
+		g.variation_key = key;
+		g.variation_sel.assign(co != nullptr ? co->variations.size() : 0, 0);
+	}
+	return g.variation_sel;
+}
+
+// F3: próxima opção da 1ª variação que tem mais de uma; Shift+F3: da 2ª.
+void step_variation(int which)
+{
+	const kofc::Combo *co = current_combo();
+	if (co == nullptr) return;
+	std::vector<int> &sel = variation_selection(co);
+	int seen = 0;
+	for (size_t v = 0; v < co->variations.size(); ++v) {
+		const int n = static_cast<int>(co->variations[v].options.size());
+		if (n < 2) continue;
+		if (seen++ == which) {
+			sel[v] = wrap(sel[v] + 1, n);
+			return;
+		}
+	}
 }
 
 void handle_keys(reshade::api::effect_runtime *rt)
 {
-	const bool shift = rt->is_key_down(VK_SHIFT);
+	const bool shift = rt->is_key_down(VK_SHIFT), ctrl = rt->is_key_down(VK_CONTROL);
 	bool changed = false;
 	if (rt->is_key_pressed(VK_F5)) { g.visible = !g.visible; changed = true; }
 	if (rt->is_key_pressed(VK_F8)) { g.mirrored = !g.mirrored; changed = true; }
-	if (rt->is_key_pressed(VK_F6)) { shift ? step_character(-1) : step_combo(-1); changed = true; }
-	if (rt->is_key_pressed(VK_F7)) { shift ? step_character(+1) : step_combo(+1); changed = true; }
+	if (rt->is_key_pressed(VK_F6)) { ctrl ? step_category(-1) : shift ? step_character(-1) : step_combo(-1); changed = true; }
+	if (rt->is_key_pressed(VK_F7)) { ctrl ? step_category(+1) : shift ? step_character(+1) : step_combo(+1); changed = true; }
+	if (rt->is_key_pressed(VK_F3)) step_variation(shift ? 1 : 0);
+	if (rt->is_key_pressed(VK_F4)) { g.show_details = !g.show_details; changed = true; }
 	if (rt->is_key_pressed(VK_F9)) {
 		if (shift) start_calibration({0, 1, 2, 3});
 		else g.show_history = !g.show_history;
@@ -817,6 +961,150 @@ void draw_history(ImDrawList *dl, const std::vector<HistoryCell> &cells, ImVec2 
 	}
 }
 
+// Notação do combo da tela com as opções escolhidas nas variações, já quebrada em partes.
+struct ResolvedCombo {
+	std::string notation;
+	std::vector<kofc::Token> tokens;
+};
+ResolvedCombo resolve_current(const kofc::Combo *co)
+{
+	static std::string cache_key;
+	static ResolvedCombo cache;
+	if (co == nullptr) return {};
+	const std::vector<int> &sel = variation_selection(co);
+	std::string key = co->name + '\n' + co->notation;
+	for (int v : sel) key += '\n' + std::to_string(v);
+	if (key != cache_key) {
+		cache_key = key;
+		cache.notation = kofc::resolve_notation(*co, sel);
+		cache.tokens = kofc::tokenize(cache.notation);
+	}
+	return cache;
+}
+
+// "1 barra · No canto · dano 284 · guia"
+std::string meta_line(const kofc::LibraryCombo &entry)
+{
+	const kofc::Combo &c = *entry.combo;
+	std::string out;
+	auto add = [&](const std::string &part) {
+		if (!part.empty()) out += (out.empty() ? "" : "  \xC2\xB7  ") + part;
+	};
+	if (c.cost >= 0.0 || !c.kind.empty()) add(kofc::category_of(c));
+	add(c.position);
+	if (!c.damage.empty()) add("dano " + c.damage);
+	if (entry.from_guide) add("guia");
+	return out;
+}
+
+// Uma linha do painel: mede o tamanho e se desenha na posição dada.
+struct Row {
+	float w = 0.0f, h = 0.0f, gap = 0.0f; // gap = espaço antes da linha
+	std::function<void(ImDrawList *, float x, float y, float inner_w)> draw;
+};
+
+void draw_rows(const std::vector<Row> &rows, float s, float pad, float W, float H)
+{
+	float inner_w = 0.0f, inner_h = 0.0f;
+	for (const Row &r : rows) {
+		inner_w = std::max(inner_w, r.w);
+		inner_h += r.gap + r.h;
+	}
+	if (rows.empty()) return;
+	const ImVec2 size(inner_w + pad * 2.0f, inner_h + pad * 2.0f);
+	// Preso pelo canto superior esquerdo: a caixa cresce para a direita e para baixo (e só volta se sair da tela).
+	const ImVec2 pos(std::clamp(g.pos_x * W, 0.0f, std::max(0.0f, W - size.x)), std::clamp(g.pos_y * H, 0.0f, std::max(0.0f, H - size.y)));
+	// Lista de fundo: fica atrás das janelas do ReShade quando o menu está aberto.
+	ImDrawList *dl = ImGui::GetBackgroundDrawList(nullptr);
+	dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), IM_COL32(12, 12, 16, static_cast<int>(g.opacity * 255.0f)), s * 0.3f, 0);
+	float y = pos.y + pad;
+	for (const Row &r : rows) {
+		y += r.gap;
+		r.draw(dl, pos.x + pad, y, inner_w);
+		y += r.h;
+	}
+}
+
+Row text_row(const std::string &text, float font, ImU32 col, float wrap, float gap)
+{
+	Row r;
+	const ImVec2 sz = measure_wrapped(text.c_str(), font, wrap);
+	r.w = sz.x;
+	r.h = sz.y;
+	r.gap = gap;
+	r.draw = [text, font, col, wrap](ImDrawList *dl, float x, float y, float) { draw_text(dl, ImVec2(x, y), font, col, text, wrap); };
+	return r;
+}
+
+Row separator_row(float gap)
+{
+	Row r;
+	r.h = gap * 1.5f;
+	r.draw = [gap](ImDrawList *dl, float x, float y, float inner_w) {
+		dl->AddLine(ImVec2(x, y + gap * 0.75f), ImVec2(x + inner_w, y + gap * 0.75f), IM_COL32(255, 255, 255, 40), 1.0f);
+	};
+	return r;
+}
+
+// Um passo do "Como executar": [instrução] desenho [descrição]
+Row step_row(const std::string &instruction, const std::string &notation, const std::string &text, float s, float max_w, float gap)
+{
+	const float ss = s * 0.6f, font = s * 0.5f;
+	auto groups = std::make_shared<std::vector<Group>>(build_groups(kofc::tokenize(notation), ss, g.mirrored));
+	const float lead = instruction.empty() ? 0.0f : measure(instruction.c_str(), font).x + ss * 0.3f;
+	const ImVec2 dsz = flow(*groups, ss, std::max(max_w - lead, ss * 4.0f));
+	const float tx = lead + dsz.x + (text.empty() ? 0.0f : ss * 0.4f);
+	const bool same_line = text.empty() || tx + measure(text.c_str(), font).x <= max_w;
+	const ImVec2 tsz = text.empty() ? ImVec2(0, 0) : measure_wrapped(text.c_str(), font, same_line ? max_w - tx : max_w);
+	Row r;
+	r.gap = gap;
+	r.w = same_line ? tx + tsz.x : std::max(lead + dsz.x, tsz.x);
+	r.h = same_line ? std::max(dsz.y, tsz.y) : dsz.y + tsz.y;
+	r.draw = [=](ImDrawList *dl, float x, float y, float) {
+		const float line_h = ss * 1.12f;
+		if (!instruction.empty()) draw_text(dl, ImVec2(x, y + (line_h - font) * 0.5f), font, kAccent, instruction);
+		draw_pieces(dl, *groups, ImVec2(x + lead, y), ss);
+		if (!text.empty()) {
+			if (same_line) draw_text(dl, ImVec2(x + tx, y + (line_h - font) * 0.5f), font, kMuted, text, max_w - tx);
+			else draw_text(dl, ImVec2(x, y + dsz.y), font, kMuted, text, max_w);
+		}
+	};
+	return r;
+}
+
+// Linhas do "Como executar", da dica e das notas (F4). Para quando passa de max_h.
+void add_details(std::vector<Row> &rows, const kofc::Combo &co, const ResolvedCombo &resolved, float s, float max_w, float gap, float max_h)
+{
+	const float font = s * 0.5f;
+	std::vector<Row> out;
+	out.push_back(text_row("Como executar", font, kAccent, max_w, gap));
+	if (!co.steps.empty() && co.variations.empty()) {
+		for (const kofc::ComboStep &st : co.steps) out.push_back(step_row(std::string(), st.notation, st.text, s, max_w, gap * 0.3f));
+	} else {
+		for (const kofc::HowToStep &st : kofc::how_to_steps(resolved.notation))
+			out.push_back(step_row(st.instruction, st.notation, std::string(), s, max_w, gap * 0.3f));
+	}
+	const std::vector<int> &sel = variation_selection(&co);
+	for (size_t v = 0; v < co.variations.size(); ++v) {
+		const auto &opts = co.variations[v].options;
+		if (opts.empty()) continue;
+		const auto &o = opts[static_cast<size_t>(clamp_index(v < sel.size() ? sel[v] : 0, static_cast<int>(opts.size())))];
+		if (!o.note.empty()) out.push_back(text_row(co.variations[v].label + ": " + o.note, font, kMuted, max_w, gap * 0.5f));
+	}
+	if (!co.tip.empty()) out.push_back(text_row("Dica: " + co.tip, font, kWhite, max_w, gap * 0.6f));
+	for (const std::string &n : co.notes) out.push_back(text_row("\xC2\xB7 " + n, font, kMuted, max_w, gap * 0.4f));
+
+	float used = 0.0f;
+	for (size_t i = 0; i < out.size(); ++i) {
+		if (used + out[i].gap + out[i].h > max_h && i > 0) {
+			rows.push_back(text_row("Continua no menu do ReShade (Home > Add-ons > KOF Combos).", font, kAccent, max_w, gap * 0.5f));
+			return;
+		}
+		used += out[i].gap + out[i].h;
+		rows.push_back(std::move(out[i]));
+	}
+}
+
 void on_overlay(reshade::api::effect_runtime *rt)
 {
 	if (!g.config_loaded) {
@@ -826,17 +1114,20 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	poll_file(false);
 	handle_keys(rt);
 
+	const kofc::LibraryCharacter *ch = current_character();
+	const kofc::LibraryCombo *entry = current_entry();
+	const kofc::Combo *co = entry != nullptr ? entry->combo : nullptr;
+	const ResolvedCombo resolved = resolve_current(co);
+
 	// Controle e teclado: um retrato por quadro, como o jogo lê.
 	const bool focused = game_has_focus();
 	const bool checking = !cal.done_message.empty() && cal.done_ok && GetTickCount64() < cal.done_until; // conferindo depois de configurar
-	// Marcação dos passos: segue o combo que está na tela (recomeça a contagem quando o combo muda).
-	const kofc::Character *track_ch = current_character();
-	const kofc::Combo *track_co = current_combo();
-	const bool tracking = g.track && g.visible && !cal.active && track_ch != nullptr && track_co != nullptr && !g.mapping.entries.empty();
+	// Marcação dos passos: segue o combo da tela com as opções escolhidas (recomeça quando ele muda).
+	const bool tracking = g.track && g.visible && !cal.active && ch != nullptr && co != nullptr && !g.mapping.entries.empty();
 	if (tracking) {
-		const std::string key = track_ch->name + '\n' + track_co->name + '\n' + track_co->notation;
+		const std::string key = ch->name + '\n' + co->name + '\n' + resolved.notation;
 		if (key != g.tracker_key) {
-			g.tracker.reset(kofc::build_steps(track_co->tokens));
+			g.tracker.reset(kofc::build_steps(resolved.tokens));
 			g.tracker_key = key;
 			g.flash = 0;
 		}
@@ -876,180 +1167,142 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	const float s = std::max(14.0f, H * 0.032f) * g.scale; // altura de uma seta/botão
 	const float pad = s * 0.45f;
 	const float small = s * 0.58f;
+	const float tiny = s * 0.45f;
 	const float max_body = std::max(W * 0.6f, s * 6.0f);
 	const float gap = s * 0.25f;
+	std::vector<Row> rows;
 
-	// Parte de baixo: calibração, aviso e histórico de comandos
-	std::string in_title, in_line;
-	ImU32 in_title_col = kAccent, in_line_col = kMuted;
-	float in_line_font = small;
-	if (cal.active) {
-		in_title = calibration_prompt();
-		in_line = "Esc cancela. Dica: faça isto na tela de configuração de botões do jogo, que mostra qual botão é qual.";
-	} else if (show_done) {
-		in_title = cal.done_message;
-		in_title_col = cal.done_ok ? IM_COL32(83, 208, 140, 255) : kWarn;
-	} else if (g.show_history && xpad.tried_load && !xpad.get_state) {
-		in_line = "Não consegui carregar o XInput: só o teclado funciona.";
-		in_line_col = kWarn;
-	} else if (g.show_history && xpad.index < 0 && !g.kbd.configured()) {
-		in_line = "Nenhum controle encontrado (XInput). No teclado, configure as direções no menu (Home > Add-ons).";
-		in_line_col = kWarn;
-	} else if (g.mapping.entries.empty()) {
-		in_line = "Botões não configurados: aperte Shift+F9 para configurar.";
-		in_line_col = kWarn;
-	} else if (g.show_hint) {
-		in_line = "Shift+F9 reconfigura os botões  \xC2\xB7  F9 mostra os comandos";
-		in_line_font = s * 0.45f;
-	}
-	const ImVec2 in_title_sz = in_title.empty() ? ImVec2(0, 0) : measure_wrapped(in_title.c_str(), s * 0.7f, max_body);
-	const ImVec2 in_line_sz = in_line.empty() ? ImVec2(0, 0) : measure_wrapped(in_line.c_str(), in_line_font, max_body);
-	float hist_w = 0.0f;
-	std::vector<HistoryCell> cells;
-	if (show_inputs) cells = layout_history(s, max_body, hist_w);
-	const float hist_h = (show_inputs && !cells.empty()) ? s * 0.62f + s * 0.42f * 1.2f : 0.0f;
-	float inputs_h = 0.0f;
-	if (!in_title.empty()) inputs_h += in_title_sz.y + gap * 0.5f;
-	if (!in_line.empty()) inputs_h += in_line_sz.y + gap * 0.5f;
-	inputs_h += hist_h;
-	const float inputs_w = std::max({in_title_sz.x, in_line_sz.x, hist_w});
-
-	if (!g.visible) {
-		// Só o histórico (F5 escondeu o combo)
-		if (inputs_h <= 0.0f) return;
-		const ImVec2 size(inputs_w + pad * 2.0f, inputs_h + pad * 2.0f);
-		const ImVec2 pos(std::clamp(g.pos_x * W - size.x * 0.5f, 0.0f, std::max(0.0f, W - size.x)),
-			std::clamp(g.pos_y * H - size.y * 0.5f, 0.0f, std::max(0.0f, H - size.y)));
-		ImDrawList *dl = ImGui::GetBackgroundDrawList(nullptr);
-		dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), IM_COL32(12, 12, 16, static_cast<int>(g.opacity * 255.0f)), s * 0.3f, 0);
-		float y = pos.y + pad;
-		const float x = pos.x + pad;
-		if (!in_title.empty()) { draw_text(dl, ImVec2(x, y), s * 0.7f, in_title_col, in_title, max_body); y += in_title_sz.y + gap * 0.5f; }
-		if (!in_line.empty()) { draw_text(dl, ImVec2(x, y), in_line_font, in_line_col, in_line, max_body); y += in_line_sz.y + gap * 0.5f; }
-		draw_history(dl, cells, ImVec2(x, y), s);
-		return;
-	}
-
-	const kofc::Character *ch = current_character();
-	const kofc::Combo *co = current_combo();
-
-	// Cabeçalho: personagem · combo                n/total  P1/P2
-	std::string title, counter;
-	if (ch != nullptr) {
-		title = ch->name;
+	if (g.visible) {
+		// Cabeçalho: personagem · combo                categoria · n/total   P1/P2
+		std::string title = ch != nullptr ? ch->name : std::string("KOF Combos");
+		std::string right;
 		if (co != nullptr) {
 			title += "  \xC2\xB7  " + co->name;
-			counter = std::to_string(clamp_index(g.combo, static_cast<int>(ch->combos.size())) + 1) + "/" + std::to_string(ch->combos.size());
+			const std::string cat = current_category_label();
+			const size_t total = current_filtered().size();
+			right = (cat.empty() ? std::string("Todos") : cat) + "  " + std::to_string(clamp_index(g.combo, static_cast<int>(total)) + 1) + "/" + std::to_string(total);
 		}
-	} else {
-		title = "KOF Combos";
-	}
-	const std::string side = g.mirrored ? "P2" : "P1";
-	const ImVec2 title_sz = measure(title.c_str(), small);
-	const ImVec2 counter_sz = measure((counter + "   " + side).c_str(), small);
-
-	// Corpo: o combo desenhado, ou uma mensagem
-	std::vector<Group> groups;
-	ImVec2 body_sz(0, 0);
-	std::string message;
-	if (co != nullptr) {
-		groups = build_groups(co->tokens, s, g.mirrored);
-		body_sz = flow(groups, s, max_body);
-	} else if (ch != nullptr) {
-		message = "Nenhum combo para este personagem.";
-	} else {
-		message = "Nenhum combo ainda. Abra o menu do ReShade (Home) > Add-ons > KOF Combos e adicione um.";
-	}
-	ImVec2 msg_sz(0, 0);
-	if (!message.empty()) msg_sz = measure_wrapped(message.c_str(), s * 0.7f, max_body);
-
-	std::string note = co != nullptr ? co->note : std::string();
-	ImVec2 note_sz(0, 0);
-	if (!note.empty()) note_sz = measure_wrapped(note.c_str(), small, max_body);
-
-	// Passos: feito (verde), da vez (borda amarela), onde caiu (vermelho); tudo verde quando completa.
-	std::vector<uint8_t> states;
-	std::string track_line;
-	if (tracking && co != nullptr && g.tracker.size() > 0) {
-		states.assign(co->tokens.size(), kTokNone);
-		const bool flashing = g.flash != 0 && GetTickCount64() < g.flash_until;
-		const auto &steps = g.tracker.steps();
-		for (size_t k = 0; k < steps.size(); ++k) {
-			uint8_t v = k < g.tracker.current() ? kTokDone : k == g.tracker.current() ? kTokCurrent : kTokNone;
-			if (flashing && g.flash == 1) v = kTokCompleted;
-			if (flashing && g.flash == 2 && static_cast<int>(k) == g.flash_step) v = kTokDropped;
-			for (int t = steps[k].first_token; t <= steps[k].last_token; ++t)
-				if (t >= 0 && static_cast<size_t>(t) < states.size()) states[static_cast<size_t>(t)] = v;
+		right += std::string(right.empty() ? "" : "   ") + (g.mirrored ? "P2" : "P1");
+		{
+			Row r;
+			const ImVec2 tsz = measure(title.c_str(), small), rsz = measure(right.c_str(), small);
+			r.w = tsz.x + s + rsz.x;
+			r.h = tsz.y;
+			r.draw = [title, right, rsz, small](ImDrawList *dl, float x, float y, float inner_w) {
+				draw_text(dl, ImVec2(x, y), small, kAccent, title);
+				draw_text(dl, ImVec2(x + inner_w - rsz.x, y), small, kMuted, right);
+			};
+			rows.push_back(std::move(r));
 		}
-		if (g.tracker.attempts() > 0)
-			track_line = "Completos: " + std::to_string(g.tracker.completions()) + " de " + std::to_string(g.tracker.attempts());
-		if (flashing && g.flash == 1) track_line = "Saiu! " + track_line;
-		if (flashing && g.flash == 2) track_line = "Parou no passo " + std::to_string(g.flash_step + 1) + ".  " + track_line;
-	}
-	ImVec2 track_sz(0, 0);
-	if (!track_line.empty()) track_sz = measure(track_line.c_str(), small);
 
-	std::string warn;
-	if (!g.load_error.empty()) warn = g.load_error;
-	else if (!g.file.problems.empty()) {
-		warn = "kof-combos.txt, linha " + std::to_string(g.file.problems[0].line) + ": " + g.file.problems[0].message;
-		if (g.file.problems.size() > 1) warn += " (+" + std::to_string(g.file.problems.size() - 1) + ")";
-	}
-	ImVec2 warn_sz(0, 0);
-	if (!warn.empty()) warn_sz = measure_wrapped(warn.c_str(), small, max_body);
+		if (co != nullptr) {
+			// O combo desenhado, com a marcação dos passos
+			auto groups = std::make_shared<std::vector<Group>>(build_groups(resolved.tokens, s, g.mirrored));
+			const ImVec2 body = flow(*groups, s, max_body);
+			auto states = std::make_shared<std::vector<uint8_t>>();
+			std::string track_line;
+			if (tracking && g.tracker.size() > 0) {
+				states->assign(resolved.tokens.size(), kTokNone);
+				const bool flashing = g.flash != 0 && GetTickCount64() < g.flash_until;
+				const auto &steps = g.tracker.steps();
+				for (size_t k = 0; k < steps.size(); ++k) {
+					uint8_t v = k < g.tracker.current() ? kTokDone : k == g.tracker.current() ? kTokCurrent : kTokNone;
+					if (flashing && g.flash == 1) v = kTokCompleted;
+					if (flashing && g.flash == 2 && static_cast<int>(k) == g.flash_step) v = kTokDropped;
+					for (int t = steps[k].first_token; t <= steps[k].last_token; ++t)
+						if (t >= 0 && static_cast<size_t>(t) < states->size()) (*states)[static_cast<size_t>(t)] = v;
+				}
+				if (g.tracker.attempts() > 0)
+					track_line = "Completos: " + std::to_string(g.tracker.completions()) + " de " + std::to_string(g.tracker.attempts());
+				if (flashing && g.flash == 1) track_line = "Saiu! " + track_line;
+				if (flashing && g.flash == 2) track_line = "Parou no passo " + std::to_string(g.flash_step + 1) + ".  " + track_line;
+			}
+			Row body_row;
+			body_row.w = body.x;
+			body_row.h = body.y;
+			body_row.gap = gap;
+			body_row.draw = [groups, states, s](ImDrawList *dl, float x, float y, float) { draw_pieces(dl, *groups, ImVec2(x, y), s, states->empty() ? nullptr : states.get()); };
+			rows.push_back(std::move(body_row));
 
-	const float head_w = title_sz.x + s + counter_sz.x;
-	const float inner_w = std::max({head_w, body_sz.x, msg_sz.x, note_sz.x, warn_sz.x, inputs_w, track_sz.x});
-	float inner_h = title_sz.y + gap + body_sz.y + msg_sz.y;
-	if (!note.empty()) inner_h += gap * 0.5f + note_sz.y;
-	if (!track_line.empty()) inner_h += gap * 0.5f + track_sz.y;
-	if (!warn.empty()) inner_h += gap * 0.5f + warn_sz.y;
-	if (inputs_h > 0.0f) inner_h += gap * 1.5f + inputs_h;
+			// Opções de início (F3 / Shift+F3)
+			const std::vector<int> &sel = variation_selection(co);
+			int with_choice = 0;
+			for (size_t v = 0; v < co->variations.size(); ++v) {
+				const auto &var = co->variations[v];
+				std::string line;
+				if (var.options.empty()) line = var.label + ": a fonte não confirma esta parte";
+				else if (var.options.size() > 1) {
+					const char *key = with_choice++ == 0 ? "F3" : "Shift+F3";
+					line = var.label + ": opção " + std::to_string(clamp_index(v < sel.size() ? sel[v] : 0, static_cast<int>(var.options.size())) + 1) + " de " +
+						std::to_string(var.options.size()) + " (" + key + " troca)";
+				}
+				if (!line.empty()) rows.push_back(text_row(line, small, var.options.empty() ? kWarn : kAccent, max_body, gap * 0.5f));
+			}
+			const std::string meta = meta_line(*entry);
+			if (!meta.empty()) rows.push_back(text_row(meta, tiny, kMuted, max_body, gap * 0.5f));
+			if (!co->note.empty()) rows.push_back(text_row(co->note, small, kMuted, max_body, gap * 0.5f));
+			if (!track_line.empty()) {
+				const bool flashing = g.flash != 0 && GetTickCount64() < g.flash_until;
+				rows.push_back(text_row(track_line, small, flashing ? (g.flash == 1 ? IM_COL32(83, 208, 140, 255) : kWarn) : kMuted, max_body, gap * 0.5f));
+			}
+			if (g.show_details) {
+				float used = 0.0f;
+				for (const Row &r : rows) used += r.gap + r.h;
+				add_details(rows, *co, resolved, s, max_body, gap, std::max(H * 0.85f - used - pad * 2.0f, s * 2.0f));
+			}
+		} else {
+			const std::string message = ch != nullptr ? "Nenhum combo nesta categoria." :
+				"Nenhum combo ainda. Abra o menu do ReShade (Home) > Add-ons > KOF Combos e adicione um.";
+			rows.push_back(text_row(message, s * 0.7f, kWhite, max_body, gap));
+		}
 
-	const ImVec2 size(inner_w + pad * 2.0f, inner_h + pad * 2.0f);
-	const ImVec2 pos(std::clamp(g.pos_x * W - size.x * 0.5f, 0.0f, std::max(0.0f, W - size.x)),
-		std::clamp(g.pos_y * H - size.y * 0.5f, 0.0f, std::max(0.0f, H - size.y)));
+		std::string warn;
+		if (!g.load_error.empty()) warn = g.load_error;
+		else if (!g.file.problems.empty()) {
+			warn = "kof-combos.txt, linha " + std::to_string(g.file.problems[0].line) + ": " + g.file.problems[0].message;
+			if (g.file.problems.size() > 1) warn += " (+" + std::to_string(g.file.problems.size() - 1) + ")";
+		}
+		if (!warn.empty()) rows.push_back(text_row(warn, small, kWarn, max_body, gap * 0.5f));
+	}
 
-	// Lista de fundo: fica atrás das janelas do ReShade quando o menu está aberto.
-	ImDrawList *dl = ImGui::GetBackgroundDrawList(nullptr);
-	dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), IM_COL32(12, 12, 16, static_cast<int>(g.opacity * 255.0f)), s * 0.3f, 0);
+	// Calibração, avisos do controle e histórico de comandos
+	std::vector<Row> inputs;
+	if (cal.active) {
+		inputs.push_back(text_row(calibration_prompt(), s * 0.7f, kAccent, max_body, 0.0f));
+		inputs.push_back(text_row("Esc cancela. Dica: faça isto na tela de configuração de botões do jogo, que mostra qual botão é qual.", small, kMuted, max_body, gap * 0.5f));
+	} else if (show_done) {
+		inputs.push_back(text_row(cal.done_message, s * 0.7f, cal.done_ok ? IM_COL32(83, 208, 140, 255) : kWarn, max_body, 0.0f));
+	} else if (g.show_history && xpad.tried_load && !xpad.get_state) {
+		inputs.push_back(text_row("Não consegui carregar o XInput: só o teclado funciona.", small, kWarn, max_body, 0.0f));
+	} else if (g.show_history && xpad.index < 0 && !g.kbd.configured()) {
+		inputs.push_back(text_row("Nenhum controle encontrado (XInput). No teclado, configure as direções no menu (Home > Add-ons).", small, kWarn, max_body, 0.0f));
+	} else if (g.mapping.entries.empty()) {
+		inputs.push_back(text_row("Botões não configurados: aperte Shift+F9 para configurar.", small, kWarn, max_body, 0.0f));
+	}
+	if (show_inputs) {
+		float hist_w = 0.0f;
+		auto cells = std::make_shared<std::vector<HistoryCell>>(layout_history(s, max_body, hist_w));
+		if (!cells->empty()) {
+			Row r;
+			r.w = hist_w;
+			r.h = s * 0.62f + s * 0.42f * 1.2f;
+			r.gap = inputs.empty() ? 0.0f : gap * 0.5f;
+			r.draw = [cells, s](ImDrawList *dl, float x, float y, float) { draw_history(dl, *cells, ImVec2(x, y), s); };
+			inputs.push_back(std::move(r));
+		}
+	}
+	if (!inputs.empty()) {
+		if (!rows.empty()) rows.push_back(separator_row(gap));
+		for (Row &r : inputs) rows.push_back(std::move(r));
+	}
 
-	float y = pos.y + pad;
-	const float x = pos.x + pad;
-	draw_text(dl, ImVec2(x, y), small, kAccent, title);
-	draw_text(dl, ImVec2(x + inner_w - counter_sz.x, y), small, kMuted, counter + "   " + side);
-	y += title_sz.y + gap;
-	if (co != nullptr) {
-		draw_pieces(dl, groups, ImVec2(x, y), s, states.empty() ? nullptr : &states);
-		y += body_sz.y;
-	} else {
-		draw_text(dl, ImVec2(x, y), s * 0.7f, kWhite, message, max_body);
-		y += msg_sz.y;
+	// Todos os atalhos, para não se perder
+	if (g.visible && g.show_hint) {
+		rows.push_back(separator_row(gap));
+		rows.push_back(text_row("F5 esconder  \xC2\xB7  F6/F7 combo  \xC2\xB7  Ctrl+F6/F7 barras  \xC2\xB7  Shift+F6/F7 personagem  \xC2\xB7  F8 lado", tiny, kMuted, max_body, 0.0f));
+		rows.push_back(text_row("F3 opção de início  \xC2\xB7  F4 como executar  \xC2\xB7  F9 comandos  \xC2\xB7  Shift+F9 botões  \xC2\xB7  Home menu", tiny, kMuted, max_body, gap * 0.2f));
 	}
-	if (!note.empty()) {
-		y += gap * 0.5f;
-		draw_text(dl, ImVec2(x, y), small, kMuted, note, max_body);
-		y += note_sz.y;
-	}
-	if (!track_line.empty()) {
-		y += gap * 0.5f;
-		const bool flashing = g.flash != 0 && GetTickCount64() < g.flash_until;
-		draw_text(dl, ImVec2(x, y), small, flashing ? (g.flash == 1 ? IM_COL32(83, 208, 140, 255) : kWarn) : kMuted, track_line);
-		y += track_sz.y;
-	}
-	if (!warn.empty()) {
-		y += gap * 0.5f;
-		draw_text(dl, ImVec2(x, y), small, kWarn, warn, max_body);
-		y += warn_sz.y;
-	}
-	if (inputs_h > 0.0f) {
-		y += gap * 0.75f;
-		dl->AddLine(ImVec2(x, y), ImVec2(x + inner_w, y), IM_COL32(255, 255, 255, 40), 1.0f);
-		y += gap * 0.75f;
-		if (!in_title.empty()) { draw_text(dl, ImVec2(x, y), s * 0.7f, in_title_col, in_title, max_body); y += in_title_sz.y + gap * 0.5f; }
-		if (!in_line.empty()) { draw_text(dl, ImVec2(x, y), in_line_font, in_line_col, in_line, max_body); y += in_line_sz.y + gap * 0.5f; }
-		draw_history(dl, cells, ImVec2(x, y), s);
-	}
+	draw_rows(rows, s, pad, W, H);
 }
 
 // ---------------------------------------------------------------- editor de combos (dentro do menu do ReShade)
@@ -1102,18 +1355,20 @@ bool write_file_safely(const std::wstring &path, const std::string &bytes, std::
 }
 
 // Depois de gravar: recarrega e mostra no overlay o combo que acabou de ser salvo.
+// Mostra na tela um dos seus combos (achado pela linha no kof-combos.txt), com a categoria "todos".
+void show_my_combo(const std::string &character, int line)
+{
+	select_by_names(character, std::string(), std::string(), std::string(), 0);
+	if (const kofc::LibraryCharacter *ch = current_character())
+		for (size_t k = 0; k < ch->combos.size(); ++k)
+			if (!ch->combos[k].from_guide && ch->combos[k].combo->line == line) g.combo = static_cast<int>(k);
+	save_config();
+}
+
 void select_saved(const std::string &character, int line)
 {
 	poll_file(true);
-	for (size_t i = 0; i < g.file.characters.size(); ++i) {
-		if (g.file.characters[i].name != character) continue;
-		g.character = static_cast<int>(i);
-		g.combo = 0;
-		const auto &combos = g.file.characters[i].combos;
-		for (size_t k = 0; k < combos.size(); ++k)
-			if (combos[k].line == line) g.combo = static_cast<int>(k);
-	}
-	save_config();
+	show_my_combo(character, line);
 }
 
 void start_new_combo()
@@ -1361,7 +1616,7 @@ void draw_preview()
 
 void draw_editor()
 {
-	const kofc::Character *current = current_character();
+	const kofc::LibraryCharacter *current = current_character();
 	if (ed.character[0] == '\0' && current != nullptr && ed.editing_line == 0)
 		copy_to(ed.character, sizeof(ed.character), current->name);
 
@@ -1371,15 +1626,15 @@ void draw_editor()
 	ImGui::InputTextWithHint("##character", "ex.: Kyo Kusanagi", ed.character, sizeof(ed.character), 0, nullptr, nullptr);
 	ImGui::SameLine(0.0f, 2.0f);
 	if (ImGui::BeginCombo("##pick", nullptr, ImGuiComboFlags_NoPreview)) {
-		for (size_t i = 0; i < g.file.characters.size(); ++i) {
+		for (size_t i = 0; i < g.lib.size(); ++i) {
 			ImGui::PushID(static_cast<int>(i));
-			if (ImGui::Selectable(g.file.characters[i].name.c_str(), false, 0, ImVec2(0, 0)))
-				copy_to(ed.character, sizeof(ed.character), g.file.characters[i].name);
+			if (ImGui::Selectable(g.lib[i].name.c_str(), false, 0, ImVec2(0, 0)))
+				copy_to(ed.character, sizeof(ed.character), g.lib[i].name);
 			ImGui::PopID();
 		}
 		ImGui::EndCombo();
 	}
-	ImGui::SetItemTooltip("Escolher um personagem que já está no arquivo");
+	ImGui::SetItemTooltip("Escolher um personagem da lista (seus e do guia)");
 	ImGui::SameLine(0.0f, -1.0f);
 	ImGui::TextUnformatted("Personagem");
 
@@ -1404,21 +1659,29 @@ void draw_editor()
 		ImGui::TextColored(ed.message_is_error ? ImVec4(1.0f, 0.5f, 0.5f, 1.0f) : ImVec4(0.45f, 0.85f, 0.55f, 1.0f), "%s", ed.message.c_str());
 	}
 
-	// Combos do personagem que está na tela
-	current = current_character();
-	if (current == nullptr || current->combos.empty()) return;
+	// Seus combos do personagem que está na tela
+	const kofc::LibraryCharacter *shown = current_character();
+	const kofc::Character *mine = nullptr;
+	if (shown != nullptr) {
+		auto lower = [](std::string t) { for (char &c : t) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a'); return t; };
+		for (const kofc::Character &c : g.file.characters)
+			if (lower(c.name) == lower(shown->name)) mine = &c;
+	}
+	if (mine == nullptr || mine->combos.empty()) {
+		if (shown != nullptr) ImGui::TextDisabled("Você ainda não tem combos seus de %s (os do guia não são editados aqui).", shown->name.c_str());
+		return;
+	}
+	const kofc::Combo *on_screen = current_combo();
 	ImGui::Spacing();
-	ImGui::Text("Combos de %s (clique no nome para mostrar na tela):", current->name.c_str());
-	for (size_t i = 0; i < current->combos.size(); ++i) {
-		const kofc::Combo &combo = current->combos[i];
+	ImGui::Text("Seus combos de %s (clique no nome para mostrar na tela):", mine->name.c_str());
+	for (size_t i = 0; i < mine->combos.size(); ++i) {
+		const kofc::Combo &combo = mine->combos[i];
 		ImGui::PushID(combo.line);
-		if (ImGui::Selectable(combo.name.c_str(), static_cast<int>(i) == g.combo, 0, ImVec2(ImGui::GetContentRegionAvail().x * 0.5f, 0))) {
-			g.combo = static_cast<int>(i);
-			save_config();
-		}
+		if (ImGui::Selectable(combo.name.c_str(), &combo == on_screen, 0, ImVec2(ImGui::GetContentRegionAvail().x * 0.5f, 0)))
+			show_my_combo(mine->name, combo.line);
 		ImGui::SetItemTooltip("%s", combo.notation.c_str());
 		ImGui::SameLine(0.0f, -1.0f);
-		if (ImGui::SmallButton("Editar")) start_editing(*current, combo);
+		if (ImGui::SmallButton("Editar")) start_editing(*mine, combo);
 		ImGui::SameLine(0.0f, -1.0f);
 		if (ed.pending_delete_line == combo.line) {
 			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.7f, 0.15f, 0.15f, 1.0f));
@@ -1575,39 +1838,115 @@ void on_settings(reshade::api::effect_runtime *rt)
 	for (const kofc::Problem &p : g.file.problems)
 		ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "Linha %d: %s", p.line, p.message.c_str());
 
+	// Combos do guia
+	if (g.guide_found) {
+		size_t guide_total = 0;
+		for (const kofc::Character &c : g.guide.characters) guide_total += c.combos.size();
+		if (ImGui::Checkbox("Mostrar os combos do guia (kof-guia.txt)", &g.use_guide)) {
+			rebuild_library();
+			changed = true;
+		}
+		ImGui::SameLine(0.0f, -1.0f);
+		ImGui::TextDisabled("%d personagens, %d combos", static_cast<int>(g.guide.characters.size()), static_cast<int>(guide_total));
+		for (const kofc::Problem &p : g.guide.problems)
+			ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "kof-guia.txt, linha %d: %s", p.line, p.message.c_str());
+	} else {
+		ImGui::TextDisabled("Combos do guia: coloque o kof-guia.txt nesta pasta para ver os combos do guia do KOF XV.");
+	}
+	if (!g.guide_error.empty()) ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "%s", g.guide_error.c_str());
+
 	ImGui::Separator();
 	changed |= ImGui::Checkbox("Mostrar na tela (F5)", &g.visible);
 	changed |= ImGui::Checkbox("Estou do lado direito, P2 (F8)", &g.mirrored);
 
-	const kofc::Character *ch = current_character();
-	if (ImGui::BeginCombo("Personagem", ch != nullptr ? ch->name.c_str() : "-", 0)) {
-		for (size_t i = 0; i < g.file.characters.size(); ++i) {
+	const kofc::LibraryCharacter *ch = current_character();
+	if (ImGui::BeginCombo("Personagem (Shift+F6/F7)", ch != nullptr ? ch->name.c_str() : "-", 0)) {
+		for (size_t i = 0; i < g.lib.size(); ++i) {
 			const bool selected = static_cast<int>(i) == g.character;
-			if (ImGui::Selectable(g.file.characters[i].name.c_str(), selected, 0, ImVec2(0, 0))) {
-				g.character = static_cast<int>(i);
-				g.combo = 0;
+			ImGui::PushID(static_cast<int>(i));
+			if (ImGui::Selectable(g.lib[i].name.c_str(), selected, 0, ImVec2(0, 0))) {
+				select_by_names(g.lib[i].name, current_category_label(), std::string(), std::string(), 0);
 				changed = true;
 			}
+			ImGui::PopID();
 			if (selected) ImGui::SetItemDefaultFocus();
 		}
 		ImGui::EndCombo();
 	}
-	ch = current_character();
-	const kofc::Combo *co = current_combo();
-	if (ImGui::BeginCombo("Combo", co != nullptr ? co->name.c_str() : "-", 0)) {
-		if (ch != nullptr) {
-			for (size_t i = 0; i < ch->combos.size(); ++i) {
-				const bool selected = static_cast<int>(i) == g.combo;
-				ImGui::PushID(static_cast<int>(i));
-				if (ImGui::Selectable(ch->combos[i].name.c_str(), selected, 0, ImVec2(0, 0))) {
-					g.combo = static_cast<int>(i);
-					changed = true;
-				}
-				ImGui::PopID();
-				if (selected) ImGui::SetItemDefaultFocus();
+	const std::vector<std::string> cats = current_categories();
+	const std::string cat = current_category_label();
+	if (ImGui::BeginCombo("Categoria (Ctrl+F6/F7)", cat.empty() ? "Todos" : cat.c_str(), 0)) {
+		for (int k = 0; k <= static_cast<int>(cats.size()); ++k) {
+			const bool selected = k == g.category;
+			ImGui::PushID(k);
+			if (ImGui::Selectable(k == 0 ? "Todos" : cats[static_cast<size_t>(k - 1)].c_str(), selected, 0, ImVec2(0, 0))) {
+				g.category = k;
+				g.combo = 0;
+				changed = true;
 			}
+			ImGui::PopID();
+			if (selected) ImGui::SetItemDefaultFocus();
 		}
 		ImGui::EndCombo();
+	}
+	const kofc::LibraryCombo *entry = current_entry();
+	const kofc::Combo *co = entry != nullptr ? entry->combo : nullptr;
+	if (ImGui::BeginCombo("Combo (F6/F7)", co != nullptr ? co->name.c_str() : "-", 0)) {
+		const std::vector<size_t> list = current_filtered();
+		for (size_t i = 0; ch != nullptr && i < list.size(); ++i) {
+			const kofc::LibraryCombo &e = ch->combos[list[i]];
+			const bool selected = static_cast<int>(i) == g.combo;
+			const std::string label = e.combo->name + (e.from_guide ? "  (guia)" : "");
+			ImGui::PushID(static_cast<int>(i));
+			if (ImGui::Selectable(label.c_str(), selected, 0, ImVec2(0, 0))) {
+				g.combo = static_cast<int>(i);
+				changed = true;
+			}
+			ImGui::PopID();
+			if (selected) ImGui::SetItemDefaultFocus();
+		}
+		ImGui::EndCombo();
+	}
+	// Opções das partes variáveis (início do combo etc.)
+	if (co != nullptr) {
+		std::vector<int> &sel = variation_selection(co);
+		for (size_t v = 0; v < co->variations.size(); ++v) {
+			const kofc::Variation &var = co->variations[v];
+			ImGui::PushID(static_cast<int>(500 + v));
+			if (var.options.empty()) {
+				ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "%s: a fonte não confirma esta parte.", var.label.c_str());
+			} else if (ImGui::BeginCombo(var.label.c_str(), var.options[static_cast<size_t>(clamp_index(sel[v], static_cast<int>(var.options.size())))].notation.c_str(), 0)) {
+				for (size_t o = 0; o < var.options.size(); ++o) {
+					ImGui::PushID(static_cast<int>(o));
+					if (ImGui::Selectable(var.options[o].notation.c_str(), static_cast<int>(o) == sel[v], 0, ImVec2(0, 0))) sel[v] = static_cast<int>(o);
+					if (!var.options[o].note.empty()) ImGui::SetItemTooltip("%s", var.options[o].note.c_str());
+					ImGui::PopID();
+				}
+				ImGui::EndCombo();
+			}
+			ImGui::PopID();
+		}
+		// Tudo do combo, sem cortar (na tela, F4 mostra o que couber)
+		if (ImGui::CollapsingHeader("Como executar, dica e notas", 0)) {
+			const std::string meta = meta_line(*entry);
+			if (!meta.empty()) ImGui::TextDisabled("%s", meta.c_str());
+			if (!co->group.empty()) ImGui::TextDisabled("Na fonte: %s", co->group.c_str());
+			const std::string notation = kofc::resolve_notation(*co, sel);
+			ImGui::TextWrapped("%s", notation.c_str());
+			if (!co->steps.empty() && co->variations.empty()) {
+				for (const kofc::ComboStep &st : co->steps) ImGui::BulletText("%s  %s", st.notation.c_str(), st.text.c_str());
+			} else {
+				for (const kofc::HowToStep &st : kofc::how_to_steps(notation)) ImGui::BulletText("%s %s", st.instruction.c_str(), st.notation.c_str());
+			}
+			for (size_t v = 0; v < co->variations.size(); ++v) {
+				const auto &opts = co->variations[v].options;
+				if (opts.empty()) continue;
+				const auto &o = opts[static_cast<size_t>(clamp_index(sel[v], static_cast<int>(opts.size())))];
+				if (!o.note.empty()) ImGui::TextWrapped("%s: %s", co->variations[v].label.c_str(), o.note.c_str());
+			}
+			if (!co->tip.empty()) ImGui::TextWrapped("Dica: %s", co->tip.c_str());
+			for (const std::string &n : co->notes) ImGui::TextWrapped("- %s", n.c_str());
+		}
 	}
 
 	if (ImGui::CollapsingHeader("Adicionar e editar combos", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -1625,13 +1964,14 @@ void on_settings(reshade::api::effect_runtime *rt)
 	if (ImGui::CollapsingHeader("Aparência e posição", 0)) {
 		changed |= ImGui::SliderFloat("Tamanho", &g.scale, 0.4f, 3.0f, "%.1fx", 0);
 		changed |= ImGui::SliderFloat("Fundo (transparência)", &g.opacity, 0.0f, 1.0f, "%.2f", 0);
-		changed |= ImGui::SliderFloat("Posição horizontal", &g.pos_x, 0.0f, 1.0f, "%.2f", 0);
-		changed |= ImGui::SliderFloat("Posição vertical", &g.pos_y, 0.0f, 1.0f, "%.2f", 0);
+		changed |= ImGui::SliderFloat("Posição horizontal (borda esquerda)", &g.pos_x, 0.0f, 1.0f, "%.2f", 0);
+		changed |= ImGui::SliderFloat("Posição vertical (borda de cima)", &g.pos_y, 0.0f, 1.0f, "%.2f", 0);
+		ImGui::TextDisabled("A caixa fica presa pelo canto de cima à esquerda e cresce para a direita e para baixo.");
 	}
 
 	ImGui::Separator();
-	ImGui::TextDisabled("F5 mostrar/esconder   F6/F7 combo anterior/próximo");
-	ImGui::TextDisabled("Shift+F6/F7 personagem anterior/próximo   F8 trocar de lado");
+	ImGui::TextDisabled("F5 mostrar/esconder   F6/F7 combo   Ctrl+F6/F7 categoria (barras)   Shift+F6/F7 personagem");
+	ImGui::TextDisabled("F3 / Shift+F3 opção de início   F4 como executar   F8 trocar de lado");
 	ImGui::TextDisabled("F9 histórico de comandos   Shift+F9 configurar botões");
 
 	if (changed) save_config();
@@ -1647,6 +1987,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID)
 		g_module = module;
 		g.path = module_dir() + L"kof-combos.txt";
 		g.path_utf8 = to_utf8(g.path);
+		g.guide_path = module_dir() + L"kof-guia.txt";
 		reshade::register_event<reshade::addon_event::reshade_overlay>(on_overlay);
 		reshade::register_overlay(nullptr, on_settings);
 		break;

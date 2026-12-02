@@ -31,3 +31,30 @@ cl.C (1) >> BC	pre:perto B:C hit:1 >> B:BC
 # Texto livre e acentos
 2B (no canto) ação	M:2 B:B note:no canto txt:ação
 100% 2A	txt:100% M:2 B:A
+# Escrita da Dream Cancel (KOF XV)
+jC, clC > 3C	pre:no ar B:C , pre:perto B:C > M:3 B:C
+farB > 66A	pre:longe B:B > M:66 B:A
+Close C (1 hit), 3C	pre:perto B:C note:1 hit , M:3 B:C
+Far 5C	pre:longe M:5 B:C
+c.C > 6A	pre:perto B:C > M:6 B:A
+Cl.C > J.236B	pre:perto B:C > pre:no ar M:236 B:B
+j.X, cl.C > 6A	pre:no ar L:qualquer , pre:perto B:C > M:6 B:A
+2B > 2A > 214236[P]	M:2 B:B > M:2 B:A > M:214236 L:segure B:P
+2B > [SC] 214214P	M:2 B:B > L:SC M:214214 B:P
+(6D > 46D)*5, [2]8D	M:6 B:D > M:46 B:D x5 , H:2 M:8 B:D
+2B - 2A - 6A	M:2 B:B , M:2 B:A , M:6 B:A
+236236K or P	M:236236 B:K / B:P
+236236k	M:236236 B:K
+bA > b236A	M:4 B:A > M:4 M:236 B:A
+623A/C~PPPx2	M:623 B:A / B:C ~ B:PPP x2
+Quick Max > 5D	L:MAX rápido > M:5 B:D
+Counter hit jCD	L:contra-ataque pre:no ar B:CD
+(QM) CD > BC	L:MAX rápido B:CD > B:BC
+backdash 214A, Loop	L:recuo M:214 B:A , L:repita
+CD, 6A, > 236A. 236BD	B:CD , M:6 B:A , > M:236 B:A M:236 B:BD
+[dl. 214C > 236236K]	pre:espere M:214 B:C > M:236236 B:K
+[Início do combo a confirmar] 2B	note:Início do combo a confirmar M:2 B:B
+jD/C, clC/2C > 6B > j214D	pre:no ar B:D / B:C , pre:perto B:C / M:2 B:C > M:6 B:B > pre:no ar M:214 B:D
+2B * 3 > 236A	M:2 B:B x3 > M:236 B:A
+ch. j.CD > 236C	pre:contra-ataque pre:no ar B:CD > M:236 B:C
+hyper hop j.D, max	L:hyper hop pre:no ar B:D , L:MAX

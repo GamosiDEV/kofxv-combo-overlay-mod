@@ -2,10 +2,13 @@
 #include "combofile.hpp"
 #include "inputs.hpp"
 #include "tracker.hpp"
+#include "library.hpp"
 #include "notation.hpp"
 
 #include <cstdio>
+#include <chrono>
 #include <fstream>
+#include <sstream>
 #include <string>
 
 static int g_failed = 0;
@@ -175,7 +178,7 @@ static void test_edit()
 	EXPECT_EQ(kofc::validate_combo("Kyo", "Um", "2B", ""), "");
 	EXPECT_EQ(kofc::validate_combo("", "Um", "2B", ""), "Escreva o nome do personagem.");
 	EXPECT_EQ(kofc::validate_combo("Kyo", "a:b", "2B", ""), "O nome do combo não pode ter \":\" nem \"|\".");
-	EXPECT_EQ(kofc::validate_combo("Kyo", "# x", "2B", ""), "O nome do combo não pode começar com #, [, == ou //.");
+	EXPECT_EQ(kofc::validate_combo("Kyo", "# x", "2B", ""), "O nome do combo não pode começar com #, [, @, == ou //.");
 	EXPECT_EQ(kofc::validate_combo("Kyo", "Um", "  ", ""), "Escreva a notação do combo.");
 	EXPECT_EQ(kofc::validate_combo("Kyo", "Um", "2B | x", ""), "A notação não pode ter \"|\" (ele separa a observação).");
 }
@@ -368,6 +371,125 @@ static void test_tracker()
 	}
 }
 
+// Linhas "@" com as informações do combo (formato do guia)
+static void test_meta()
+{
+	const std::string text =
+		"[Kyo Kusanagi]\n"
+		"Canto: $1 > 236D ~ D, 236C\n"
+		"@barras: 0,5\n"
+		"@Posição: No canto\n"
+		"@dano: 284\n"
+		"@tipo: início\n"
+		"@variação: Início do combo\n"
+		"@opção: 2B > 2A > 3D (1) | Início com golpes fracos.\n"
+		"@opção: cl.C > 3D (1)\n"
+		"@passo: 236D | 75 Shiki Kai forte\n"
+		"@dica: Cancele no primeiro impacto.\n"
+		"@nota: Só no canto.\n"
+		"@chave-nova: ignorada\n"
+		"Outro: 2B\n"
+		"@barras: ½\n";
+	const kofc::ComboFile f = kofc::parse_combo_file(text);
+	const kofc::Combo &c = f.characters.at(0).combos.at(0);
+	EXPECT_EQ(std::to_string(f.problems.size()), "0");
+	EXPECT_EQ(std::to_string(c.cost), "0.500000");
+	EXPECT_EQ(c.position, "No canto");
+	EXPECT_EQ(c.damage, "284");
+	EXPECT_EQ(c.kind, "início");
+	EXPECT_EQ(std::to_string(c.variations.size()) + "/" + std::to_string(c.variations[0].options.size()), "1/2");
+	EXPECT_EQ(c.variations[0].options[0].note, "Início com golpes fracos.");
+	EXPECT_EQ(c.steps.at(0).notation + " = " + c.steps.at(0).text, "236D = 75 Shiki Kai forte");
+	EXPECT_EQ(c.tip, "Cancele no primeiro impacto.");
+	EXPECT_EQ(c.notes.at(0), "Só no canto.");
+	EXPECT_EQ(kofc::resolve_notation(c, {}), "2B > 2A > 3D (1) > 236D ~ D, 236C");
+	EXPECT_EQ(kofc::resolve_notation(c, {1}), "cl.C > 3D (1) > 236D ~ D, 236C");
+	EXPECT_EQ(kofc::describe(c.tokens), "M:2 B:B > M:2 B:A > M:3 B:D hit:1 > M:236 B:D ~ B:D , M:236 B:C");
+	EXPECT_EQ(std::to_string(f.characters[0].combos.at(1).cost), "0.500000");
+	EXPECT_EQ(std::to_string(kofc::parse_cost("Sem barra")) + " " + std::to_string(kofc::parse_cost("2 barras")) + " " + std::to_string(kofc::parse_cost("?")),
+		"0.000000 2.000000 -1.000000");
+
+	// variação sem opção: o desenho avisa em vez de quebrar
+	const kofc::ComboFile g = kofc::parse_combo_file("[X]\nA: $1 > 236A\n");
+	EXPECT_EQ(kofc::resolve_notation(g.characters[0].combos[0], {}), "(início a confirmar) > 236A");
+	// "@" sem combo acima vira aviso
+	EXPECT_EQ(std::to_string(kofc::parse_combo_file("[X]\n@barras: 1\n").problems.size()), "1");
+
+	// apagar leva as linhas "@" junto; trocar mantém
+	const std::string two = "[K]\nUm: 2B\n@barras: 0\n@dica: x\nDois: 5C\n";
+	EXPECT_EQ(kofc::remove_combo(two, 2, "Um: 2B").bytes, "[K]\nDois: 5C\n");
+	EXPECT_EQ(kofc::replace_combo(two, 2, "Um: 2B", "Um: 2A").bytes, "[K]\nUm: 2A\n@barras: 0\n@dica: x\nDois: 5C\n");
+	// combo novo entra depois das linhas "@" do último combo
+	EXPECT_EQ(kofc::add_combo("[K]\nUm: 2B\n@barras: 0\n", "K", "Dois: 5C").bytes, "[K]\nUm: 2B\n@barras: 0\nDois: 5C\n");
+}
+
+// Biblioteca: seus combos + guia, categorias de barras e "como executar"
+static void test_library()
+{
+	using namespace kofc;
+	const ComboFile mine = parse_combo_file("[Kyo Kusanagi]\nMeu: 2B 2A\n[Terry]\nX: 5C\n");
+	const ComboFile guide = parse_combo_file(
+		"[kyo kusanagi]\nA: 2B > 236A\n@barras: 0\nB: 2B > 214236P\n@barras: 1\nC: 2B\n@barras: 0,5\nD: cl.C\n@tipo: início\n"
+		"E: 236236P\n@barras: 1.51\nF: 2B\n[Iori Yagami]\nG: 2B\n@barras: 2\n");
+	const auto lib = build_library(mine, &guide);
+	EXPECT_EQ(std::to_string(lib.size()), "3");
+	EXPECT_EQ(lib[0].name, "Kyo Kusanagi");
+	EXPECT_EQ(std::to_string(lib[0].combos.size()), "7");
+	EXPECT_EQ(std::to_string(lib[0].combos[0].from_guide) + std::to_string(lib[0].combos[1].from_guide), "01");
+	std::string cats;
+	for (const auto &c : categories_of(lib[0])) cats += c + "|";
+	EXPECT_EQ(cats, "Sem barra|½ barra|1 barra|1,5 barras|Inícios|Custo não informado|");
+	EXPECT_EQ(std::to_string(filter_combos(lib[0], "Sem barra").size()), "1");
+	EXPECT_EQ(std::to_string(filter_combos(lib[0], "").size()), "7");
+	EXPECT_EQ(category_of(*lib[2].combos[0].combo), "2 barras");
+
+	auto how = [](const char *n) {
+		std::string out;
+		for (const auto &s : how_to_steps(n)) out += s.instruction + ": " + s.notation + " | ";
+		return out;
+	};
+	EXPECT_EQ(how("2B > 2A > 3D (1) > 236D ~ D, 236C >> 214236P"),
+		"Comece com: 2B | Cancele em: 2A | Cancele em: 3D (1) | Cancele em: 236D | Continue com: D | Ligue com: 236C | Emende: 214236P | ");
+	EXPECT_EQ(how("[dl. 214C > 236236K], 2B"), "Comece com: [dl. 214C > 236236K] | Ligue com: 2B | ");
+	EXPECT_EQ(how("2A xx 623C"), "Comece com: 2A | Cancele em: 623C | ");
+	EXPECT_EQ(how("CD, 6A, > 236A"), "Comece com: CD | Ligue com: 6A | Cancele em: 236A | ");
+}
+
+// O arquivo gerado do guia (combos/kof-guia.txt): abre sem problemas, rápido, e todas as opções resolvem.
+static void test_guide_file()
+{
+	std::ifstream in(KOFC_GUIDE_FILE, std::ios::binary);
+	if (!in) {
+		std::printf("(sem combos/kof-guia.txt: pulei o teste do guia)\n");
+		return;
+	}
+	std::stringstream buf;
+	buf << in.rdbuf();
+	const auto t0 = std::chrono::steady_clock::now();
+	const kofc::ComboFile f = kofc::parse_combo_file(buf.str());
+	const auto lib = kofc::build_library(kofc::ComboFile{}, &f);
+	const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+	size_t combos = 0, resolved = 0, loose = 0, no_steps = 0;
+	for (const auto &ch : f.characters)
+		for (const auto &c : ch.combos) {
+			++combos;
+			const size_t n = c.variations.empty() || c.variations[0].options.empty() ? 1 : c.variations[0].options.size();
+			for (size_t o = 0; o < n; ++o) {
+				const std::string notation = kofc::resolve_notation(c, {static_cast<int>(o)});
+				++resolved;
+				for (const auto &t : kofc::tokenize(notation))
+					if (t.kind == kofc::TokenKind::Text) { ++loose; break; }
+				if (kofc::how_to_steps(notation).empty()) ++no_steps;
+			}
+		}
+	std::printf("guia: %zu personagens, %zu combos, %zu desenhos, %zu com texto solto, carregou em %.0f ms\n",
+		f.characters.size(), combos, resolved, loose, ms);
+	EXPECT_EQ(std::to_string(f.problems.size()), "0");
+	EXPECT_EQ(std::to_string(lib.size()), std::to_string(f.characters.size()));
+	EXPECT_EQ(std::to_string(no_steps), "0");
+	EXPECT_EQ(std::to_string(loose * 100 / std::max<size_t>(resolved, 1) < 5), "1"); // menos de 5% com algum texto solto
+}
+
 int main()
 {
 	test_shared_cases();
@@ -377,6 +499,9 @@ int main()
 	test_edit();
 	test_inputs();
 	test_tracker();
+	test_meta();
+	test_library();
+	test_guide_file();
 	std::printf("%d de %d verificações passaram\n", g_total - g_failed, g_total);
 	return g_failed == 0 ? 0 : 1;
 }

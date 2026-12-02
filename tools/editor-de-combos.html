@@ -223,8 +223,20 @@ code { font-family: ui-monospace, "DejaVu Sans Mono", monospace; background: var
 'use strict';
 var KOFC = (function () {
 	const MOTION_ABBR = { qcf: '236', qcb: '214', hcf: '41236', hcb: '63214', dp: '623', rdp: '421', df: '3', db: '1', uf: '9', ub: '7', f: '6', b: '4', d: '2', u: '8' };
-	const PREFIX = { cl: 'perto', st: 'longe', f: 'longe', far: 'longe', cr: 'agachado', j: 'no ar', sj: 'super pulo', hj: 'hyper pulo', h: 'hop', hh: 'hyper hop', sh: 'hop', dl: 'espere' };
-	const WORD_LABEL = { run: 'corre', air: 'no ar', dash: 'dash', hop: 'hop', jump: 'pula', whiff: 'erra', delay: 'espere' };
+	const PREFIX = { cl: 'perto', c: 'perto', st: 'longe', f: 'longe', far: 'longe', cr: 'agachado', j: 'no ar', sj: 'super pulo', hj: 'hyper pulo', nj: 'pulo neutro', h: 'hop', hh: 'hyper hop', sh: 'hop', nh: 'hop neutro', dl: 'espere', ch: 'contra-ataque' };
+	const WORD_LABEL = { run: 'corre', air: 'no ar', dash: 'dash', hop: 'hop', whiff: 'erra', delay: 'espere', dl: 'espere', loop: 'repita', walk: 'ande',
+		microwalk: 'ande um pouco', microdash: 'corrida curta', backdash: 'recuo', counter: 'contra-ataque', counterhit: 'contra-ataque', tk: 'tiger knee',
+		cancel: 'cancela', shatterstrike: 'Shatter Strike', max: 'MAX', midscreen: 'meio da tela', microstep: 'passo curto' };
+	// Posição do golpe sem ponto: "Close C", "Far D", "Jump C"
+	const WORD_PREFIX = { close: 'perto', far: 'longe', stand: 'em pé', standing: 'em pé', crouching: 'agachado', crouch: 'agachado', jump: 'no ar', jumping: 'no ar' };
+	// Expressões de duas palavras da Dream Cancel
+	const PHRASES = [['quick max', 'MAX rápido'], ['quick mode', 'MAX rápido'], ['max mode', 'Modo MAX'], ['counter hit', 'contra-ataque'],
+		['rush combo', 'Rush'], ['auto combo', 'Rush'], ['shatter strike', 'Shatter Strike'], ['clean hit', 'acerto limpo'],
+		['clone hit', 'acerto do clone'], ['whiff cancel', 'cancela sem acertar'], ['run up', 'corre'], ['dash up', 'corre'],
+		['back dash', 'recuo'], ['micro walk', 'ande um pouco'], ['micro dash', 'corrida curta'], ['hyper hop', 'hyper hop'],
+		['walk back', 'ande para trás']];
+	// Prefixos colados no botão: "jC", "clD", "farB"
+	const GLUED_PREFIXES = ['far', 'cl', 'cr', 'st', 'hj', 'sj', 'nj', 'j', 'c'];
 	const NOTATION_WORDS = new Set(['qcf', 'qcb', 'hcf', 'hcb', 'rdp', 'qcfx', 'qcbx', 'hcfx', 'hcbx', 'xqcf', 'xqcb', 'abc', 'bcd', 'abcd', 'run', 'air', 'sdm', 'hsdm', 'max', 'neomax', 'rush', 'dash', 'hop']);
 	const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 	const utf8Len = s => new TextEncoder().encode(s).length;
@@ -293,6 +305,15 @@ var KOFC = (function () {
 			if (c === '~') { push(out, 'Chain', '~'); i++; continue; }
 			if (c === '/') { push(out, 'Or', '/'); i++; continue; }
 			if (c === '+') { push(out, 'Plus', '+'); i++; continue; }
+			if (c === '-' && i > 0 && s[i - 1] === ' ' && s[i + 1] === ' ') { push(out, 'Link', ','); i++; continue; }
+			if (c === '*') { // "*5" ou "* 3": repetir
+				let k = i + 1;
+				while (s[k] === ' ') k++;
+				const d = k;
+				while (k < n && isDigit(s[k])) k++;
+				if (k > d) { push(out, 'Repeat', 'x' + s.slice(d, k)); i = k; continue; }
+			}
+			if (c === '.') { i++; continue; } // ponto solto não significa nada
 
 			if (c === '(') {
 				const close = findClosing(s, i, '(', ')');
@@ -314,7 +335,10 @@ var KOFC = (function () {
 				const inner = trim(s.slice(i + 1, close));
 				if (/^[1-9]+$/.test(inner)) push(out, 'Hold', inner);
 				else if (abbr(inner) !== null) push(out, 'Hold', abbr(inner));
-				else push(out, 'Text', '[' + inner + ']');
+				else if (buttonsOf(inner) !== null) { push(out, 'Label', 'segure'); push(out, 'Buttons', buttonsOf(inner)); }
+				else if (allUpper(inner)) push(out, 'Label', inner === 'QM' ? 'MAX rápido' : inner);
+				else if (isNote(inner)) push(out, 'Note', inner);
+				else if (inner) tokenizeInto(inner, out);
 				i = close + 1;
 				continue;
 			}
@@ -352,10 +376,15 @@ var KOFC = (function () {
 			}
 
 			if (isLetter(c)) {
+				const phrase = PHRASES.find(([t]) => lower(s.slice(i, i + t.length)) === t && !isLetter(s[i + t.length]));
+				if (phrase) { push(out, 'Label', phrase[1]); i += phrase[0].length; continue; }
 				let j = i;
 				while (j < n && isLetter(s[j])) j++;
 				const w = s.slice(i, j);
-				if (s[j] === '.' && own(PREFIX, w)) { push(out, 'Prefix', PREFIX[w]); i = j + 1; continue; }
+				const lw = lower(w);
+				if (w.length === 1 && i > 0 && isDigit(s[i - 1]) && 'abcdpk'.includes(w)) { push(out, 'Buttons', w.toUpperCase()); i = j; continue; }
+				if (['j', 'sj', 'hj', 'nj'].includes(lw) && isDigit(s[j])) { push(out, 'Prefix', PREFIX[lw]); i = j; continue; } // "j214D"
+				if (s[j] === '.' && own(PREFIX, lw)) { push(out, 'Prefix', PREFIX[lw]); i = j + 1; continue; }
 				if (w === 'x' && isDigit(s[j])) {
 					let k = j;
 					while (k < n && (isDigit(s[k]) || s[k] === '-')) k++;
@@ -369,10 +398,26 @@ var KOFC = (function () {
 					i = j + 1;
 					continue;
 				}
-				const btn = buttonsOf(w);
-				if (abbr(w) !== null) push(out, 'Motion', abbr(w));
-				else if (btn !== null) push(out, 'Buttons', btn);
-				else if (own(WORD_LABEL, lower(w))) push(out, 'Label', WORD_LABEL[lower(w)]);
+				if (w.length > 1 && w.endsWith('x') && isDigit(s[j]) && buttonsOf(w.slice(0, -1)) !== null) { // "PPPx2"
+					push(out, 'Buttons', buttonsOf(w.slice(0, -1)));
+					let k = j;
+					while (k < n && isDigit(s[k])) k++;
+					push(out, 'Repeat', 'x' + s.slice(j, k));
+					i = k;
+					continue;
+				}
+				if (abbr(w) !== null) { push(out, 'Motion', abbr(w)); i = j; continue; }
+				if (buttonsOf(w) !== null) { push(out, 'Buttons', buttonsOf(w)); i = j; continue; }
+				const pre = GLUED_PREFIXES.find(p => lw.length > p.length && lw.startsWith(p) && buttonsOf(w.slice(p.length)) !== null);
+				if (pre) { push(out, 'Prefix', PREFIX[pre]); push(out, 'Buttons', buttonsOf(w.slice(pre.length))); i = j; continue; }
+				if (w.length >= 2 && 'bfdu'.includes(w[0]) && buttonsOf(w.slice(1)) !== null) { // "bA" = trás + A
+					push(out, 'Motion', abbr(w[0])); push(out, 'Buttons', buttonsOf(w.slice(1))); i = j; continue;
+				}
+				if (lw === 'or' || lw === 'ou') push(out, 'Or', '/');
+				else if (w === 'X') push(out, 'Label', 'qualquer');
+				else if (w === 'QM') push(out, 'Label', 'MAX rápido');
+				else if (own(WORD_PREFIX, lw)) push(out, 'Prefix', WORD_PREFIX[lw]);
+				else if (own(WORD_LABEL, lw)) push(out, 'Label', WORD_LABEL[lw]);
 				else if (allUpper(w)) push(out, 'Label', w);
 				else push(out, 'Text', w);
 				i = j;
@@ -459,6 +504,45 @@ var KOFC = (function () {
 	// ---- arquivo
 
 	const isBlankOrComment = t => t === '' || t[0] === '#' || t.startsWith('//');
+	const isMeta = t => t.startsWith('@');
+	const metaKey = k => k.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+	function parseCost(text) {
+		const t = trim(String(text)).replace('\u00bd', '0.5').replace(/,/g, '.');
+		if (metaKey(t).startsWith('sem barr')) return 0;
+		const v = parseFloat(t);
+		return Number.isFinite(v) && v >= 0 ? v : -1;
+	}
+	function splitBar(value) {
+		const bar = value.indexOf('|');
+		return bar < 0 ? [trim(value), ''] : [trim(value.slice(0, bar)), trim(value.slice(bar + 1))];
+	}
+	// "@chave: valor" logo abaixo do combo (mesmas chaves do addon)
+	function applyMeta(combo, key, value) {
+		const k = metaKey(key);
+		if (k === 'barras' || k === 'barra') combo.cost = parseCost(value);
+		else if (k === 'tipo') combo.kind = metaKey(value) === 'final' ? 'final' : metaKey(value) === 'inicio' ? 'início' : value;
+		else if (k === 'posicao') combo.position = value;
+		else if (k === 'dano') combo.damage = value;
+		else if (k === 'grupo') combo.group = value;
+		else if (k === 'dica') combo.tip = (combo.tip ? combo.tip + ' ' : '') + value;
+		else if (k === 'nota') { if (value) combo.notes.push(value); }
+		else if (k === 'passo') { const [a, b] = splitBar(value); if (a) combo.steps.push({ notation: a, text: b }); }
+		else if (k === 'variacao') combo.variations.push({ label: value, options: [] });
+		else if (k === 'opcao') {
+			const [a, b] = splitBar(value);
+			if (!a) return;
+			if (!combo.variations.length) combo.variations.push({ label: 'Início do combo', options: [] });
+			combo.variations[combo.variations.length - 1].options.push({ notation: a, note: b });
+		}
+	}
+	function resolveNotation(combo, selection) {
+		return combo.notation.replace(/\$([1-9])/g, (_, d) => {
+			const v = combo.variations[Number(d) - 1];
+			if (!v || !v.options.length) return '(início a confirmar)';
+			const pick = (selection || [])[Number(d) - 1] || 0;
+			return (v.options[pick] || v.options[0]).notation;
+		});
+	}
 	function headerOf(line) {
 		if (line.length >= 2 && line[0] === '[' && line[line.length - 1] === ']') return trim(line.slice(1, -1));
 		if (line.length > 4 && line.startsWith('==') && line.endsWith('==')) return trim(line.slice(2, -2));
@@ -478,12 +562,20 @@ var KOFC = (function () {
 	// text = conteúdo já decodificado, sem BOM
 	function parse(text) {
 		const file = { characters: [], problems: [] };
-		let current = -1;
+		let current = -1, lastCombo = false;
 		const lines = String(text).split('\n');
 		lines.forEach((rawLine, idx) => {
 			const lineNo = idx + 1;
 			const line = trim(rawLine);
 			if (isBlankOrComment(line)) return;
+			if (isMeta(line)) {
+				const owner = file.characters[current];
+				if (!owner || !owner.combos.length || !lastCombo) { file.problems.push({ line: lineNo, message: 'linha com @ sem um combo logo acima' }); return; }
+				const colon = line.indexOf(':');
+				applyMeta(owner.combos[owner.combos.length - 1], trim(line.slice(1, colon < 0 ? undefined : colon)), colon < 0 ? '' : trim(line.slice(colon + 1)));
+				return;
+			}
+			lastCombo = false;
 			const header = headerOf(line);
 			if (header !== null) {
 				if (header === '') { file.problems.push({ line: lineNo, message: 'nome de personagem vazio entre os colchetes' }); return; }
@@ -498,9 +590,11 @@ var KOFC = (function () {
 			if (current < 0) { file.characters.push({ name: 'Geral', combos: [] }); current = file.characters.length - 1; }
 			const ch = file.characters[current];
 			if (!combo.name) combo.name = 'Combo ' + (ch.combos.length + 1);
-			combo.tokens = tokenize(combo.notation);
+			Object.assign(combo, { cost: -1, kind: '', position: '', damage: '', group: '', tip: '', notes: [], steps: [], variations: [] });
 			ch.combos.push(combo);
+			lastCombo = true;
 		});
+		for (const ch of file.characters) for (const co of ch.combos) co.tokens = tokenize(resolveNotation(co, []));
 		return file;
 	}
 
@@ -519,7 +613,7 @@ var KOFC = (function () {
 		if (hasAny(c, '[]\r\n')) return 'O nome do personagem não pode ter colchetes.';
 		if (!n) return 'Dê um nome para o combo.';
 		if (hasAny(n, ':|\r\n')) return 'O nome do combo não pode ter ":" nem "|".';
-		if (n[0] === '#' || n[0] === '[' || n.startsWith('==') || n.startsWith('//')) return 'O nome do combo não pode começar com #, [, == ou //.';
+		if (n[0] === '#' || n[0] === '[' || n[0] === '@' || n.startsWith('==') || n.startsWith('//')) return 'O nome do combo não pode começar com #, [, @, == ou //.';
 		if (!x) return 'Escreva a notação do combo.';
 		if (hasAny(x, '|\r\n')) return 'A notação não pode ter "|" (ele separa a observação).';
 		if (hasAny(String(note), '\r\n')) return 'A observação precisa ficar numa linha só.';
@@ -564,7 +658,9 @@ var KOFC = (function () {
 	function removeCombo(text, line, expectedOld) {
 		const l = splitLines(text);
 		if (!lineMatches(l, line, expectedOld)) return { ok: false, error: CHANGED };
-		l.lines.splice(line - 1, 1);
+		let end = line;
+		while (end < l.lines.length && isMeta(trim(l.lines[end]))) end++; // as linhas "@" do combo vão junto
+		l.lines.splice(line - 1, end - line + 1);
 		return { ok: true, text: joinLines(l), line: 0 };
 	}
 
@@ -580,7 +676,7 @@ var KOFC = (function () {
 
 		String(text).split('\n').forEach((rawLine, idx) => {
 			let line = trim(rawLine);
-			if (isBlankOrComment(line)) return;
+			if (isBlankOrComment(line) || isMeta(line)) return;
 			const header = headerOf(line);
 			if (header !== null) { character = header; return; }
 			line = line.replace(/^(?:[-*•–]|\d+[.)])\s+/, '');
@@ -600,7 +696,7 @@ var KOFC = (function () {
 		return items;
 	}
 
-	return { tokenize, mirrorDigits, describe, appendPiece, removeLastPiece, parse, validateCombo, formatComboLine, addCombo, replaceCombo, removeCombo, parseBulk, trim };
+	return { tokenize, mirrorDigits, describe, appendPiece, removeLastPiece, parse, validateCombo, formatComboLine, addCombo, replaceCombo, removeCombo, parseBulk, trim, resolveNotation, parseCost };
 })();
 if (typeof module !== 'undefined') module.exports = KOFC;
 </script>

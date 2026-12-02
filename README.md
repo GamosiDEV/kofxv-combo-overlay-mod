@@ -8,7 +8,7 @@ Mostra na tela, durante o treino, os combos que você escreveu num arquivo de te
 
 ## O que você precisa
 
-- O arquivo `kof_combos.addon64` e o `kof-combos.txt` (ficam na pasta `dist/` depois de compilar).
+- Os arquivos `kof_combos.addon64`, `kof-combos.txt` (seus combos) e, se quiser os combos do guia, `kof-guia.txt`. Todos ficam na pasta `dist/` depois de compilar.
 - O **ReShade com suporte completo a add-ons**: no site, é o botão "Download with full add-on support". A versão comum não carrega addons.
 
 > **Online:** o próprio ReShade avisa para não usar a versão com add-ons em jogos online com anti-cheat. Eu não confirmei se o KOF XV tem anti-cheat. Use no modo treino e, antes de jogar online, tire o ReShade (veja "Desligar para jogar online").
@@ -18,7 +18,7 @@ Mostra na tela, durante o treino, os combos que você escreveu num arquivo de te
 1. Rode o instalador do ReShade com add-ons e escolha o executável do KOF XV. É o `.exe` do jogo dentro da pasta `Binaries\Win64` da instalação, não o atalho da Steam.
 2. Quando ele perguntar a API gráfica, escolha **DirectX 10/11/12**.
 3. Na lista de efeitos, pode pular tudo: o overlay não precisa de nenhum.
-4. Copie `kof_combos.addon64` e `kof-combos.txt` para a **mesma pasta onde o instalador colocou o `dxgi.dll`** (a pasta do `.exe`).
+4. Copie `kof_combos.addon64`, `kof-combos.txt` e `kof-guia.txt` para a **mesma pasta onde o instalador colocou o `dxgi.dll`** (a pasta do `.exe`).
 5. Abra o jogo. Uma faixa do ReShade aparece no topo por alguns segundos. Aperte **Home** para abrir o menu e confira, na aba **Add-ons**, se "KOF Combos" está marcado.
 
 ## Instalar no Linux (Steam com Proton)
@@ -33,7 +33,7 @@ O instalador do ReShade é um programa de Windows. O jeito mais simples é tirar
    ```
 
 3. Na Steam, clique com o botão direito no KOF XV > **Gerenciar** > **Explorar arquivos locais** e entre na pasta `Binaries/Win64` (onde está o `.exe` do jogo).
-4. Copie para lá o `ReShade64.dll` **renomeado para `dxgi.dll`**, mais o `kof_combos.addon64` e o `kof-combos.txt`.
+4. Copie para lá o `ReShade64.dll` **renomeado para `dxgi.dll`**, mais o `kof_combos.addon64`, o `kof-combos.txt` e o `kof-guia.txt`.
 5. Na Steam, botão direito no KOF XV > **Propriedades** > **Opções de inicialização**, coloque:
 
    ```
@@ -107,6 +107,45 @@ As instruções completas estão no começo do próprio arquivo. Resumo:
 
 Se o arquivo tiver uma linha que o overlay não entende, ele avisa na tela com o número da linha.
 
+## Combos do guia do KOF XV
+
+Com o `kof-guia.txt` na pasta do jogo, o overlay mostra também os combos do guia [GamosiDEV/kof-xv-guia](https://github.com/GamosiDEV/kof-xv-guia): 5.381 combos dos 61 lutadores. Eles aparecem junto com os seus, no mesmo personagem; os seus vêm primeiro.
+
+- **Categorias de barras:** **Ctrl+F6 / Ctrl+F7** trocam entre Todos, Sem barra, ½ barra, 1 barra, 1,5 barras... e também Inícios, Finais e Custo não informado. **F6 / F7** andam dentro da categoria. O cabeçalho mostra a categoria e a posição, por exemplo "1 barra 3/12".
+- **Opções de início:** muitos combos da Dream Cancel começam com "…" e servem para mais de um início. A caixa mostra "Início do combo: opção 1 de 3 (F3 troca)". **F3** troca a primeira parte variável e **Shift+F3** a segunda. A marcação dos passos acompanha a opção escolhida.
+- **Como executar (F4):** mostra embaixo do combo:
+  - os passos com explicação, quando o guia tem (ex.: "236D — 75 Shiki Kai forte");
+  - ou, quando não tem, a sequência quebrada em "Comece com / Cancele em / Ligue com / Continue com / Emende";
+  - a dica e as notas.
+
+  Se não couber na tela, ele avisa. No menu (Home > Add-ons > KOF Combos > "Como executar, dica e notas") aparece tudo, sem cortar.
+- **Informações de cada combo:** custo, posição (no canto, meio da tela...), dano e a palavra "guia" aparecem numa linha pequena embaixo do desenho.
+- No menu dá para desligar os combos do guia ("Mostrar os combos do guia").
+
+Os combos do guia não são editados pelo overlay. Para ter uma versão sua, crie o combo no editor com o mesmo nome de personagem (a lista de personagens do editor já traz os do guia).
+
+**De onde vêm:** do próprio guia, que usa a KOF15 @ Wiki (combos "Para começar", com passos e dicas em português) e a Dream Cancel Wiki (demais combos, com as notas traduzidas pelo guia). O `kof-guia.txt` é gerado pela lógica do próprio guia (`tools/importar-guia.mjs`, veja [docs/compilar.md](docs/compilar.md)), então os combos e os inícios saem iguais aos do guia. Nada foi escrito à mão.
+
+## Informações extras no arquivo (linhas com @)
+
+Logo abaixo de um combo, linhas que começam com `@` acrescentam informações. Elas também funcionam nos seus combos:
+
+```
+[Kyo Kusanagi]
+Meu combo de canto: $1 > 236D ~ D, 236C
+@barras: 0
+@posição: No canto
+@dano: 284
+@variação: Início do combo
+@opção: 2B > 2A > 3D (1) | início com golpes fracos
+@opção: cl.C > 3D (1) | início com golpe forte
+@passo: 236D | 75 Shiki Kai forte
+@dica: Cancele no primeiro impacto do 88 Shiki.
+@nota: Só funciona perto do canto.
+```
+
+`$1` na notação é trocado pela opção escolhida da 1ª `@variação` (`$2` pela 2ª). Chaves que o overlay não conhece são ignoradas. Ao apagar um combo pelo editor, as linhas `@` dele vão junto.
+
 ## Histórico de comandos e configuração dos botões
 
 O overlay pode mostrar embaixo do combo o que você está apertando: a direção, os botões do jogo (A B C D) e quantos quadros cada um durou. O mais novo fica à direita. Um botão apagado quer dizer que ele continuou seguro desde antes.
@@ -155,12 +194,17 @@ Como ele confere cada passo:
 | Tecla | Faz |
 |---|---|
 | F5 | mostrar / esconder |
-| F6 / F7 | combo anterior / próximo |
+| F6 / F7 | combo anterior / próximo (dentro da categoria) |
+| Ctrl + F6 / Ctrl + F7 | categoria: Todos, Sem barra, ½ barra, 1 barra... |
 | Shift + F6 / Shift + F7 | personagem anterior / próximo |
+| F3 / Shift + F3 | opção de início (quando o combo tem) |
+| F4 | mostrar / esconder "como executar", dica e notas |
 | F8 | trocar de lado (P1 / P2): as setas viram sozinhas |
 | F9 | mostrar / esconder o histórico de comandos |
 | Shift + F9 | configurar os botões (A, B, C, D) |
 | Home | menu do ReShade: na aba Add-ons ficam tamanho, posição, transparência e a lista de combos |
+
+Todos os atalhos também aparecem no rodapé da caixa (dá para esconder no menu). A caixa fica presa pelo canto de cima à esquerda e cresce para a direita e para baixo, então dá para deixá-la no lado esquerdo da tela.
 
 As escolhas ficam salvas no `ReShade.ini`, na seção `[KOF_COMBOS]`.
 

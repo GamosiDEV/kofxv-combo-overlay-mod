@@ -34,4 +34,5 @@ mkdir -p dist
 cp build/windows/kof_combos.addon64 dist/
 cp combos/kof-combos.txt dist/
 cp tools/editor-de-combos.html dist/
-echo "Pronto: dist/kof_combos.addon64, dist/kof-combos.txt e dist/editor-de-combos.html"
+[[ -f combos/kof-guia.txt ]] && cp combos/kof-guia.txt dist/
+echo "Pronto: dist/kof_combos.addon64, kof-combos.txt, kof-guia.txt e editor-de-combos.html"

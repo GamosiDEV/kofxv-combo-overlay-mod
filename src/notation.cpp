@@ -44,9 +44,9 @@ const char *motion_abbr(const std::string &w)
 const char *prefix_label(const std::string &w)
 {
 	static const struct { const char *name, *label; } table[] = {
-		{"cl", "perto"}, {"st", "longe"}, {"f", "longe"}, {"far", "longe"}, {"cr", "agachado"},
-		{"j", "no ar"}, {"sj", "super pulo"}, {"hj", "hyper pulo"}, {"h", "hop"}, {"hh", "hyper hop"},
-		{"sh", "hop"}, {"dl", "espere"},
+		{"cl", "perto"}, {"c", "perto"}, {"st", "longe"}, {"f", "longe"}, {"far", "longe"}, {"cr", "agachado"},
+		{"j", "no ar"}, {"sj", "super pulo"}, {"hj", "hyper pulo"}, {"nj", "pulo neutro"}, {"h", "hop"}, {"hh", "hyper hop"},
+		{"sh", "hop"}, {"nh", "hop neutro"}, {"dl", "espere"}, {"ch", "contra-ataque"},
 	};
 	for (const auto &p : table)
 		if (w == p.name) return p.label;
@@ -57,13 +57,40 @@ const char *prefix_label(const std::string &w)
 const char *word_label(const std::string &w)
 {
 	static const struct { const char *name, *label; } table[] = {
-		{"run", "corre"}, {"air", "no ar"}, {"dash", "dash"}, {"hop", "hop"}, {"jump", "pula"},
-		{"whiff", "erra"}, {"delay", "espere"},
+		{"run", "corre"}, {"air", "no ar"}, {"dash", "dash"}, {"hop", "hop"}, {"whiff", "erra"}, {"delay", "espere"},
+		{"dl", "espere"}, {"loop", "repita"}, {"walk", "ande"}, {"microwalk", "ande um pouco"}, {"microdash", "corrida curta"},
+		{"backdash", "recuo"}, {"counter", "contra-ataque"}, {"counterhit", "contra-ataque"}, {"tk", "tiger knee"},
+		{"cancel", "cancela"}, {"shatterstrike", "Shatter Strike"}, {"max", "MAX"}, {"midscreen", "meio da tela"},
+		{"microstep", "passo curto"},
 	};
 	for (const auto &l : table)
 		if (w == l.name) return l.label;
 	return nullptr;
 }
+
+// Palavras que indicam a posição do golpe, sem ponto: "Close C", "Far D", "Jump C".
+const char *word_prefix(const std::string &w)
+{
+	static const struct { const char *name, *label; } table[] = {
+		{"close", "perto"}, {"far", "longe"}, {"stand", "em pé"}, {"standing", "em pé"}, {"crouching", "agachado"},
+		{"crouch", "agachado"}, {"jump", "no ar"}, {"jumping", "no ar"},
+	};
+	for (const auto &l : table)
+		if (w == l.name) return l.label;
+	return nullptr;
+}
+
+// Expressões de duas palavras (minúsculas), procuradas antes das palavras soltas.
+const struct { const char *text, *label; } kPhrases[] = {
+	{"quick max", "MAX rápido"}, {"quick mode", "MAX rápido"}, {"max mode", "Modo MAX"}, {"counter hit", "contra-ataque"},
+	{"rush combo", "Rush"}, {"auto combo", "Rush"}, {"shatter strike", "Shatter Strike"}, {"clean hit", "acerto limpo"},
+	{"clone hit", "acerto do clone"}, {"whiff cancel", "cancela sem acertar"}, {"run up", "corre"}, {"dash up", "corre"},
+	{"back dash", "recuo"}, {"micro walk", "ande um pouco"}, {"micro dash", "corrida curta"}, {"hyper hop", "hyper hop"},
+	{"walk back", "ande para trás"},
+};
+
+// Prefixos colados no botão, sem ponto (escrita da Dream Cancel): "jC", "clD", "farB".
+const char *kGluedPrefixes[] = {"far", "cl", "cr", "st", "hj", "sj", "nj", "j", "c"};
 
 // Botões: A B C D, P (qualquer soco) e K (qualquer chute); também LP/LK/HP/HK do KOF XV.
 bool buttons_of(const std::string &w, std::string &out)
@@ -165,6 +192,19 @@ void tokenize_into(const std::string &s, std::vector<Token> &out)
 		if (c == '~') { push(out, TokenKind::Chain, "~"); ++i; continue; }
 		if (c == '/') { push(out, TokenKind::Or, "/"); ++i; continue; }
 		if (c == '+') { push(out, TokenKind::Plus, "+"); ++i; continue; }
+		if (c == '-' && i > 0 && s[i - 1] == ' ' && i + 1 < n && s[i + 1] == ' ') { push(out, TokenKind::Link, ","); ++i; continue; }
+		if (c == '*') { // "*5" ou "* 3": repetir
+			size_t k = i + 1;
+			while (k < n && s[k] == ' ') ++k;
+			const size_t d = k;
+			while (k < n && is_digit(s[k])) ++k;
+			if (k > d) {
+				push(out, TokenKind::Repeat, "x" + s.substr(d, k - d));
+				i = k;
+				continue;
+			}
+		}
+		if (c == '.') { ++i; continue; } // ponto solto (ex.: "236A. 236BD") não significa nada
 
 		// Grupos
 		if (c == '(') {
@@ -194,9 +234,15 @@ void tokenize_into(const std::string &s, std::vector<Token> &out)
 			bool digits = !inner.empty();
 			for (char d : inner)
 				if (d < '1' || d > '9') digits = false;
+			std::string btn;
 			if (digits) push(out, TokenKind::Hold, inner);
 			else if (motion_abbr(inner) != nullptr) push(out, TokenKind::Hold, motion_abbr(inner));
-			else push(out, TokenKind::Text, "[" + inner + "]");
+			else if (buttons_of(inner, btn)) { // "214236[P]": segurar o botão
+				push(out, TokenKind::Label, "segure");
+				push(out, TokenKind::Buttons, btn);
+			} else if (all_upper(inner)) push(out, TokenKind::Label, inner == "QM" ? "MAX rápido" : inner);
+			else if (is_note(inner)) push(out, TokenKind::Note, inner);
+			else if (!inner.empty()) tokenize_into(inner, out);
 			i = close + 1;
 			continue;
 		}
@@ -240,13 +286,39 @@ void tokenize_into(const std::string &s, std::vector<Token> &out)
 
 		// Palavras
 		if (is_letter(static_cast<unsigned char>(c))) {
+			// Expressões de duas palavras: "Quick Max", "Counter hit"...
+			bool phrase = false;
+			for (const auto &ph : kPhrases) {
+				const size_t len = std::strlen(ph.text);
+				if (i + len <= n && lower(s.substr(i, len)) == ph.text && (i + len == n || !is_letter(static_cast<unsigned char>(s[i + len])))) {
+					push(out, TokenKind::Label, ph.label);
+					i += len;
+					phrase = true;
+					break;
+				}
+			}
+			if (phrase) continue;
+
 			size_t j = i;
 			while (j < n && is_letter(static_cast<unsigned char>(s[j]))) ++j;
 			std::string w = s.substr(i, j - i);
+			const std::string lw = lower(w);
 
-			// Prefixo com ponto: "cl.C", "j.236B"
+			// Botão em minúscula logo depois das direções: "236236k"
+			if (w.size() == 1 && i > 0 && is_digit(s[i - 1]) && std::strchr("abcdpk", w[0]) != nullptr) {
+				push(out, TokenKind::Buttons, std::string(1, static_cast<char>(w[0] - 'a' + 'A')));
+				i = j;
+				continue;
+			}
+			// Salto sem ponto antes das direções: "j214D"
+			if ((lw == "j" || lw == "sj" || lw == "hj" || lw == "nj") && j < n && is_digit(s[j])) {
+				push(out, TokenKind::Prefix, prefix_label(lw));
+				i = j;
+				continue;
+			}
+			// Prefixo com ponto: "cl.C", "j.236B" (também "Cl.C", "J.D")
 			if (j < n && s[j] == '.') {
-				if (const char *p = prefix_label(w)) {
+				if (const char *p = prefix_label(lw)) {
 					push(out, TokenKind::Prefix, p);
 					i = j + 1;
 					continue;
@@ -272,9 +344,41 @@ void tokenize_into(const std::string &s, std::vector<Token> &out)
 				}
 			}
 			std::string btn;
-			if (const char *m = motion_abbr(w)) push(out, TokenKind::Motion, m);
-			else if (buttons_of(w, btn)) push(out, TokenKind::Buttons, btn);
-			else if (const char *l = word_label(lower(w))) push(out, TokenKind::Label, l);
+			// "PPPx2": botões repetidos
+			if (w.size() > 1 && w.back() == 'x' && j < n && is_digit(s[j]) && buttons_of(w.substr(0, w.size() - 1), btn)) {
+				push(out, TokenKind::Buttons, btn);
+				size_t k = j;
+				while (k < n && is_digit(s[k])) ++k;
+				push(out, TokenKind::Repeat, "x" + s.substr(j, k - j));
+				i = k;
+				continue;
+			}
+			if (const char *m = motion_abbr(w)) { push(out, TokenKind::Motion, m); i = j; continue; }
+			if (buttons_of(w, btn)) { push(out, TokenKind::Buttons, btn); i = j; continue; }
+			// Prefixo colado no botão: "jC", "clD", "farB"
+			bool glued = false;
+			for (const char *pre : kGluedPrefixes) {
+				const size_t len = std::strlen(pre);
+				if (lw.size() > len && lw.compare(0, len, pre) == 0 && buttons_of(w.substr(len), btn)) {
+					push(out, TokenKind::Prefix, prefix_label(pre));
+					push(out, TokenKind::Buttons, btn);
+					glued = true;
+					break;
+				}
+			}
+			if (glued) { i = j; continue; }
+			// Direção colada no botão: "bA" (trás + A), "fB", "dC"
+			if (w.size() >= 2 && std::strchr("bfdu", w[0]) != nullptr && buttons_of(w.substr(1), btn)) {
+				push(out, TokenKind::Motion, motion_abbr(std::string(1, w[0])));
+				push(out, TokenKind::Buttons, btn);
+				i = j;
+				continue;
+			}
+			if (lw == "or" || lw == "ou") push(out, TokenKind::Or, "/");
+			else if (w == "X") push(out, TokenKind::Label, "qualquer");
+			else if (w == "QM") push(out, TokenKind::Label, "MAX rápido");
+			else if (const char *pre = word_prefix(lw)) push(out, TokenKind::Prefix, pre);
+			else if (const char *l = word_label(lw)) push(out, TokenKind::Label, l);
 			else if (all_upper(w)) push(out, TokenKind::Label, w);
 			else push(out, TokenKind::Text, w);
 			i = j;
