@@ -107,6 +107,28 @@ As instruções completas estão no começo do próprio arquivo. Resumo:
 
 Se o arquivo tiver uma linha que o overlay não entende, ele avisa na tela com o número da linha.
 
+## Histórico de comandos e configuração dos botões
+
+Embaixo do combo, o overlay mostra o que você está apertando: a direção, os botões do jogo (A B C D) e quantos quadros cada um durou. O mais novo fica à direita. Um botão apagado quer dizer que ele continuou seguro desde antes. **F9** mostra ou esconde.
+
+Para o overlay saber qual botão do seu controle é o A, o B, o C e o D, ele precisa de uma calibração. O KOF XV deixa trocar os botões e guarda isso num save criptografado, então o overlay não consegue ler a configuração do jogo.
+
+1. Com o controle na mão, aperte **Shift+F9** (ou Home > Add-ons > KOF Combos > Controle > **Configurar botões**).
+2. O overlay pede: "aperte o botão que é o A no seu jogo", depois B, C e D.
+3. Para não errar, faça isso na **tela de configuração de botões do KOF XV**, que mostra qual botão é qual. O overlay aparece por cima dela.
+4. Para conferir, aperte os botões no button check do jogo e veja se as letras no histórico batem.
+
+Mais detalhes:
+- **Teclado:** se você apertar teclas na calibração, ela também pede as 4 direções.
+- **Atalhos:** botões que apertam vários de uma vez, como C+D, ficam no menu.
+- **Ajustar depois:** dá para trocar um botão só a qualquer momento ("Trocar").
+- **Onde fica salvo:** no `ReShade.ini`.
+- **Instalação nova:** o histórico avisa "botões não configurados".
+
+**Limites:**
+- O overlay lê o que você aperta, não o que acontece no jogo. Ele não sabe se o golpe saiu ou acertou.
+- Ele lê controles XInput (Xbox e compatíveis). No Linux, os controles de PlayStation aparecem como XInput pelo Proton. No Windows, eles precisam do Steam Input ligado.
+
 ## Atalhos
 
 | Tecla | Faz |
@@ -115,6 +137,8 @@ Se o arquivo tiver uma linha que o overlay não entende, ele avisa na tela com o
 | F6 / F7 | combo anterior / próximo |
 | Shift + F6 / Shift + F7 | personagem anterior / próximo |
 | F8 | trocar de lado (P1 / P2): as setas viram sozinhas |
+| F9 | mostrar / esconder o histórico de comandos |
+| Shift + F9 | configurar os botões (A, B, C, D) |
 | Home | menu do ReShade: na aba Add-ons ficam tamanho, posição, transparência e a lista de combos |
 
 As escolhas ficam salvas no `ReShade.ini`, na seção `[KOF_COMBOS]`.
@@ -128,8 +152,9 @@ As escolhas ficam salvas no `ReShade.ini`, na seção `[KOF_COMBOS]`.
 
 - Testar no Windows e testar o editor de combos dentro do jogo.
 - Gravar o combo pelo controle (você faz o combo no treino e ele vira notação).
-- Marcar cada passo do combo conforme você aperta no controle (ler o controle pelo XInput).
-- Atalhos pelo controle e teclas configuráveis.
+- Testar no jogo o histórico de comandos e a configuração de botões (fase 1, recém-feita).
+- Fase 2: marcar cada passo do combo conforme você aperta. Fase 3: estatísticas (onde você mais erra).
+- Atalhos do overlay pelo controle e teclas configuráveis.
 - A fonte padrão do ReShade é pixelada em tamanhos grandes. Dá para trocar em Home > Settings > Font.
 
 ## Compilar

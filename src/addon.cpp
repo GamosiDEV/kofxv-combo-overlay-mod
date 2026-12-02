@@ -11,6 +11,7 @@
 
 #include <windows.h>
 #include <shellapi.h>
+#include <Xinput.h>
 
 #include <algorithm>
 #include <cmath>
@@ -20,11 +21,13 @@
 #include <vector>
 
 #include "combofile.hpp"
+#include "inputs.hpp"
 
 extern "C" __declspec(dllexport) const char *NAME = "KOF Combos";
 extern "C" __declspec(dllexport) const char *DESCRIPTION =
 	"Mostra na tela os combos que você escreveu em kof-combos.txt, para consultar durante o treino. "
-	"F5 mostra/esconde, F6/F7 troca o combo, Shift+F6/F7 troca o personagem, F8 troca o lado.";
+	"F5 mostra/esconde, F6/F7 troca o combo, Shift+F6/F7 troca o personagem, F8 troca o lado, "
+	"F9 mostra o histórico de comandos, Shift+F9 configura os botões.";
 
 namespace {
 
@@ -56,6 +59,12 @@ struct State {
 	float opacity = 0.70f;
 	float pos_x = 0.5f;
 	float pos_y = 0.70f;
+
+	// Controle e histórico de comandos
+	bool show_history = true;
+	kofc::ButtonMapping mapping;
+	kofc::KeyboardDirections kbd;
+	kofc::InputHistory history;
 };
 
 HMODULE g_module = nullptr;
@@ -122,6 +131,9 @@ void save_config()
 		reshade::set_config_value(nullptr, kSection, "Character", c->name.c_str());
 		reshade::set_config_value(nullptr, kSection, "Combo", g.combo);
 	}
+	reshade::set_config_value(nullptr, kSection, "ShowHistory", g.show_history);
+	reshade::set_config_value(nullptr, kSection, "Buttons", g.mapping.to_string().c_str());
+	reshade::set_config_value(nullptr, kSection, "KeyboardDirections", g.kbd.to_string().c_str());
 }
 
 void load_config()
@@ -136,6 +148,12 @@ void load_config()
 	size_t size = sizeof(name);
 	if (reshade::get_config_value(nullptr, kSection, "Character", name, &size)) g.wanted_character = name;
 	reshade::get_config_value(nullptr, kSection, "Combo", g.wanted_combo);
+	reshade::get_config_value(nullptr, kSection, "ShowHistory", g.show_history);
+	char text[512] = {};
+	size = sizeof(text);
+	if (reshade::get_config_value(nullptr, kSection, "Buttons", text, &size)) g.mapping = kofc::ButtonMapping::from_string(text);
+	size = sizeof(text);
+	if (reshade::get_config_value(nullptr, kSection, "KeyboardDirections", text, &size)) g.kbd = kofc::KeyboardDirections::from_string(text);
 	g.scale = std::clamp(g.scale, 0.4f, 3.0f);
 	g.opacity = std::clamp(g.opacity, 0.0f, 1.0f);
 	g.pos_x = std::clamp(g.pos_x, 0.0f, 1.0f);
@@ -205,6 +223,249 @@ void poll_file(bool force)
 	apply_selection_by_name(keep_name, keep_combo);
 }
 
+// ---------------------------------------------------------------- controle (XInput) e teclado
+
+using XInputGetStateFn = DWORD(WINAPI *)(DWORD, XINPUT_STATE *);
+
+struct Pad {
+	XInputGetStateFn get_state = nullptr;
+	bool tried_load = false;
+	int index = -1;          // controle em uso (0-3), -1 = nenhum
+	ULONGLONG last_scan = 0; // procurar controle desconectado é lento: no máximo a cada 2 s
+};
+Pad xpad;
+
+struct RawInput {
+	std::vector<uint32_t> pressed; // entradas físicas apertadas (controle e teclado)
+	int x = 0, y = 0;              // direção na tela: x +1 = direita, y +1 = cima
+	bool pad_connected = false;
+};
+
+void load_xinput()
+{
+	if (xpad.tried_load) return;
+	xpad.tried_load = true;
+	for (const wchar_t *dll : {L"xinput1_4.dll", L"xinput1_3.dll", L"xinput9_1_0.dll"}) {
+		if (HMODULE m = LoadLibraryW(dll)) {
+			xpad.get_state = reinterpret_cast<XInputGetStateFn>(GetProcAddress(m, "XInputGetState"));
+			if (xpad.get_state != nullptr) return;
+		}
+	}
+}
+
+// Teclas que nunca viram botão do jogo: mouse, modificadores, F1-F24 (atalhos do overlay), Home (menu do ReShade)...
+bool ignored_key(uint32_t vk)
+{
+	return vk <= 0x06 || (vk >= 0x10 && vk <= 0x12) || vk == VK_ESCAPE || vk == VK_CAPITAL || vk == VK_HOME || vk == VK_SNAPSHOT ||
+		vk == VK_LWIN || vk == VK_RWIN || vk == VK_APPS || (vk >= VK_F1 && vk <= VK_F24) || vk == VK_NUMLOCK || vk == VK_SCROLL ||
+		(vk >= 0xA0 && vk <= 0xA5);
+}
+
+// all_keys: varre o teclado inteiro (só durante a calibração); fora dela, só as teclas configuradas.
+RawInput read_raw(reshade::api::effect_runtime *rt, bool all_keys)
+{
+	RawInput r;
+	load_xinput();
+	if (xpad.get_state != nullptr) {
+		XINPUT_STATE st{};
+		bool ok = xpad.index >= 0 && xpad.get_state(static_cast<DWORD>(xpad.index), &st) == ERROR_SUCCESS;
+		if (!ok) {
+			xpad.index = -1;
+			const ULONGLONG now = GetTickCount64();
+			if (now - xpad.last_scan > 2000) {
+				xpad.last_scan = now;
+				for (DWORD i = 0; i < 4 && !ok; ++i) {
+					if (xpad.get_state(i, &st) == ERROR_SUCCESS) {
+						xpad.index = static_cast<int>(i);
+						ok = true;
+					}
+				}
+			}
+		}
+		if (ok) {
+			r.pad_connected = true;
+			const WORD b = st.Gamepad.wButtons;
+			for (uint32_t bit = 0; bit < 16; ++bit)
+				if (b & (1u << bit)) r.pressed.push_back(kofc::kPadBase + bit);
+			if (st.Gamepad.bLeftTrigger > 64) r.pressed.push_back(kofc::kPadLeftTrigger);
+			if (st.Gamepad.bRightTrigger > 64) r.pressed.push_back(kofc::kPadRightTrigger);
+			r.x = ((b & XINPUT_GAMEPAD_DPAD_RIGHT) ? 1 : 0) - ((b & XINPUT_GAMEPAD_DPAD_LEFT) ? 1 : 0);
+			r.y = ((b & XINPUT_GAMEPAD_DPAD_UP) ? 1 : 0) - ((b & XINPUT_GAMEPAD_DPAD_DOWN) ? 1 : 0);
+			if (r.x == 0 && r.y == 0) {
+				r.x = kofc::axis_from_stick(st.Gamepad.sThumbLX, 16000);
+				r.y = kofc::axis_from_stick(st.Gamepad.sThumbLY, 16000);
+			}
+		}
+	}
+
+	if (all_keys) {
+		for (uint32_t vk = 0x07; vk <= 0xFE; ++vk)
+			if (!ignored_key(vk) && rt->is_key_down(vk)) r.pressed.push_back(vk);
+	} else {
+		for (const kofc::ButtonMapping::Entry &e : g.mapping.entries)
+			if (!kofc::is_pad_input(e.input) && rt->is_key_down(e.input)) r.pressed.push_back(e.input);
+	}
+	if (r.x == 0 && r.y == 0 && g.kbd.configured()) {
+		// Esquerda + direita juntas = neutro (o mesmo vale para cima + baixo).
+		r.x = (rt->is_key_down(g.kbd.right) ? 1 : 0) - (rt->is_key_down(g.kbd.left) ? 1 : 0);
+		r.y = (rt->is_key_down(g.kbd.up) ? 1 : 0) - (rt->is_key_down(g.kbd.down) ? 1 : 0);
+	}
+	return r;
+}
+
+bool game_has_focus()
+{
+	DWORD pid = 0;
+	GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+	return pid == GetCurrentProcessId();
+}
+
+double now_ms()
+{
+	static LARGE_INTEGER freq = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return f; }();
+	LARGE_INTEGER t;
+	QueryPerformanceCounter(&t);
+	return static_cast<double>(t.QuadPart) * 1000.0 / static_cast<double>(freq.QuadPart);
+}
+
+std::string input_name(uint32_t id)
+{
+	if (kofc::is_pad_input(id)) {
+		switch (id - kofc::kPadBase) {
+		case 0: return "Direcional cima";
+		case 1: return "Direcional baixo";
+		case 2: return "Direcional esquerda";
+		case 3: return "Direcional direita";
+		case 4: return "Start/Options";
+		case 5: return "Back/Share";
+		case 6: return "L3";
+		case 7: return "R3";
+		case 8: return "LB/L1";
+		case 9: return "RB/R1";
+		case 12: return "A/Cruz";
+		case 13: return "B/Bola";
+		case 14: return "X/Quadrado";
+		case 15: return "Y/Triângulo";
+		case 16: return "LT/L2";
+		case 17: return "RT/R2";
+		default: return "Botão " + std::to_string(id - kofc::kPadBase);
+		}
+	}
+	UINT scan = MapVirtualKeyW(id, MAPVK_VK_TO_VSC_EX);
+	LONG lparam = static_cast<LONG>((scan & 0xFF) << 16);
+	if ((scan & 0xFF00) == 0xE000) lparam |= 1 << 24;
+	wchar_t name[64] = {};
+	if (scan != 0 && GetKeyNameTextW(lparam, name, 64) > 0) return "Tecla " + to_utf8(name);
+	return "Tecla " + std::to_string(id);
+}
+
+std::string inputs_text(const std::vector<uint32_t> &ids)
+{
+	std::string s;
+	for (uint32_t id : ids) s += (s.empty() ? "" : ", ") + input_name(id);
+	return s.empty() ? "nenhum" : s;
+}
+
+// ---------------------------------------------------------------- calibração (configurar os botões)
+
+// Passos: 0-3 = botões A-D; 10-13 = teclas de direção (cima, baixo, esquerda, direita); 20 = atalho.
+struct Calibration {
+	bool active = false;
+	std::vector<int> steps;
+	size_t step = 0;
+	bool waiting_release = true; // espera soltar tudo antes de ler o próximo botão
+	uint8_t shortcut = 0;        // botões do atalho (passo 20)
+	std::vector<uint32_t> prev;
+	std::string done_message;
+	bool done_ok = true;
+	ULONGLONG done_until = 0;
+};
+Calibration cal;
+
+const char *kButtonNames[4] = {"A (soco fraco)", "B (chute fraco)", "C (soco forte)", "D (chute forte)"};
+const char *kDirNames[4] = {"CIMA", "BAIXO", "ESQUERDA", "DIREITA"};
+
+void start_calibration(std::vector<int> steps, uint8_t shortcut = 0)
+{
+	cal = Calibration{};
+	cal.active = true;
+	cal.steps = std::move(steps);
+	cal.shortcut = shortcut;
+	if (!g.show_history) {
+		g.show_history = true; // para ver o resultado na hora
+		save_config();
+	}
+}
+
+void finish_calibration(const std::string &message, bool ok)
+{
+	cal.active = false;
+	cal.done_message = message;
+	cal.done_ok = ok;
+	cal.done_until = GetTickCount64() + 9000;
+	save_config();
+}
+
+std::string calibration_prompt()
+{
+	const int s = cal.steps[cal.step];
+	std::string text;
+	if (s < 4) text = std::string("Aperte o botão que é o ") + kButtonNames[s] + " no seu jogo";
+	else if (s < 20) text = std::string("Teclado: aperte a tecla de ") + kDirNames[s - 10];
+	else text = "Aperte o botão de atalho para " + kofc::buttons_to_string(cal.shortcut);
+	if (cal.steps.size() > 1) text += "   (" + std::to_string(cal.step + 1) + "/" + std::to_string(cal.steps.size()) + ")";
+	return text;
+}
+
+void update_calibration(reshade::api::effect_runtime *rt, const RawInput &raw)
+{
+	if (!cal.active) return;
+	if (rt->is_key_pressed(VK_ESCAPE)) {
+		finish_calibration("Configuração cancelada. Nada foi trocado no passo que faltava.", false);
+		return;
+	}
+	if (cal.waiting_release) {
+		if (raw.pressed.empty()) cal.waiting_release = false;
+		cal.prev = raw.pressed;
+		return;
+	}
+	const int s = cal.steps[cal.step];
+	uint32_t got = 0;
+	for (uint32_t id : raw.pressed) {
+		if (std::find(cal.prev.begin(), cal.prev.end(), id) != cal.prev.end()) continue;
+		const bool is_pad = kofc::is_pad_input(id);
+		if (s >= 10 && s < 20 && is_pad) continue;                         // direções: só teclado
+		if ((s < 10 || s == 20) && is_pad && id - kofc::kPadBase <= 3) continue; // botões: o direcional não conta
+		if (!is_pad && (id == g.kbd.up || id == g.kbd.down || id == g.kbd.left || id == g.kbd.right) && s < 10) continue;
+		got = id;
+		break;
+	}
+	cal.prev = raw.pressed;
+	if (got == 0) return;
+
+	if (s < 4) {
+		// Troca o botão desse tipo de aparelho (controle ou teclado); o do outro aparelho continua.
+		const uint8_t bit = static_cast<uint8_t>(1u << s);
+		for (uint32_t old : g.mapping.inputs_for(bit))
+			if (kofc::is_pad_input(old) == kofc::is_pad_input(got)) g.mapping.assign(old, 0);
+		g.mapping.assign(got, bit);
+		// Jogando no teclado: depois dos botões, pede as direções.
+		const bool has_dirs = std::find(cal.steps.begin(), cal.steps.end(), 10) != cal.steps.end();
+		if (!kofc::is_pad_input(got) && !has_dirs && cal.steps.size() == 4 && !g.kbd.configured())
+			cal.steps.insert(cal.steps.end(), {10, 11, 12, 13});
+	} else if (s < 20) {
+		uint32_t *fields[4] = {&g.kbd.up, &g.kbd.down, &g.kbd.left, &g.kbd.right};
+		*fields[s - 10] = got;
+	} else {
+		g.mapping.assign(got, cal.shortcut);
+	}
+
+	cal.step++;
+	cal.waiting_release = true;
+	if (cal.step >= cal.steps.size())
+		finish_calibration("Pronto! Aperte os botões e confira as letras no histórico (dá para comparar com o button check do jogo).", true);
+}
+
 // ---------------------------------------------------------------- atalhos
 
 void step_combo(int delta)
@@ -231,6 +492,11 @@ void handle_keys(reshade::api::effect_runtime *rt)
 	if (rt->is_key_pressed(VK_F8)) { g.mirrored = !g.mirrored; changed = true; }
 	if (rt->is_key_pressed(VK_F6)) { shift ? step_character(-1) : step_combo(-1); changed = true; }
 	if (rt->is_key_pressed(VK_F7)) { shift ? step_character(+1) : step_combo(+1); changed = true; }
+	if (rt->is_key_pressed(VK_F9)) {
+		if (shift) start_calibration({0, 1, 2, 3});
+		else g.show_history = !g.show_history;
+		changed = true;
+	}
 	if (changed) save_config();
 }
 
@@ -290,10 +556,10 @@ void draw_arrow(ImDrawList *dl, ImVec2 c, float s, char d, ImU32 col)
 		ImVec2(base.x - perp.x * s * 0.25f, base.y - perp.y * s * 0.25f), col);
 }
 
-void draw_button(ImDrawList *dl, ImVec2 c, float s, char b)
+void draw_button(ImDrawList *dl, ImVec2 c, float s, char b, bool dim = false)
 {
 	const float r = s * 0.44f;
-	auto color = [](char ch) { return kButtonColor[ch - 'A']; };
+	auto color = [dim](char ch) { return dim ? (kButtonColor[ch - 'A'] & 0x00FFFFFFu) | 0x50000000u : kButtonColor[ch - 'A']; };
 	if (b == 'P' || b == 'K') {
 		// P = A ou C (meio vermelho, meio verde); K = B ou D (meio amarelo, meio azul).
 		const ImU32 left = color(b == 'P' ? 'A' : 'B');
@@ -451,6 +717,55 @@ void draw_pieces(ImDrawList *dl, const std::vector<Group> &groups, ImVec2 origin
 	}
 }
 
+// ---------------------------------------------------------------- histórico de comandos na tela
+
+struct HistoryCell {
+	const kofc::HistoryEntry *entry;
+	float w;
+	std::string frames;
+};
+
+// Escolhe as linhas mais novas que cabem em max_w (a mais nova fica à direita).
+std::vector<HistoryCell> layout_history(float s, float max_w, float &total_w)
+{
+	const float arrow = s * 0.62f, btn = s * 0.52f, gap = s * 0.24f, tiny = s * 0.42f;
+	std::vector<HistoryCell> cells;
+	total_w = 0.0f;
+	const auto &entries = g.history.entries();
+	for (auto it = entries.rbegin(); it != entries.rend(); ++it) {
+		int nbtn = 0;
+		for (int b = 0; b < 4; ++b) nbtn += (it->held >> b) & 1;
+		const int frames = kofc::frames_between(it->start_ms, it->end_ms);
+		HistoryCell c{&*it, 0.0f, frames > 99 ? "99+" : std::to_string(std::max(frames, 1))};
+		c.w = std::max(arrow + btn * static_cast<float>(nbtn), measure(c.frames.c_str(), tiny).x);
+		const float add = c.w + (cells.empty() ? 0.0f : gap);
+		if (total_w + add > max_w) break;
+		total_w += add;
+		cells.push_back(c);
+	}
+	std::reverse(cells.begin(), cells.end());
+	return cells;
+}
+
+void draw_history(ImDrawList *dl, const std::vector<HistoryCell> &cells, ImVec2 origin, float s)
+{
+	const float arrow = s * 0.62f, btn = s * 0.52f, gap = s * 0.24f, tiny = s * 0.42f;
+	float x = origin.x;
+	for (const HistoryCell &c : cells) {
+		const float cy = origin.y + arrow * 0.5f;
+		draw_arrow(dl, ImVec2(x + arrow * 0.5f, cy), arrow, c.entry->dir, kWhite);
+		float bx = x + arrow;
+		for (int b = 0; b < 4; ++b) {
+			if (!((c.entry->held >> b) & 1)) continue;
+			// Botão que começou nesta linha: cor cheia; botão que só continuou seguro: apagado.
+			draw_button(dl, ImVec2(bx + btn * 0.5f, cy), btn, static_cast<char>('A' + b), !((c.entry->pressed >> b) & 1));
+			bx += btn;
+		}
+		draw_text(dl, ImVec2(x, origin.y + arrow + s * 0.04f), tiny, kMuted, c.frames);
+		x += c.w + gap;
+	}
+}
+
 void on_overlay(reshade::api::effect_runtime *rt)
 {
 	if (!g.config_loaded) {
@@ -459,7 +774,19 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	}
 	poll_file(false);
 	handle_keys(rt);
-	if (!g.visible) return;
+
+	// Controle e teclado: um retrato por quadro, como o jogo lê.
+	const bool focused = game_has_focus();
+	RawInput raw;
+	if (focused && (g.show_history || cal.active)) {
+		raw = read_raw(rt, cal.active);
+		update_calibration(rt, raw);
+		g.history.push(kofc::numpad_from_axes(raw.x, raw.y), g.mapping.buttons_for(raw.pressed), now_ms());
+	}
+
+	const bool show_done = !cal.done_message.empty() && GetTickCount64() < cal.done_until;
+	const bool show_inputs = g.show_history || cal.active || show_done;
+	if (!g.visible && !show_inputs) return;
 
 	const ImGuiIO &io = ImGui::GetIO();
 	const float W = io.DisplaySize.x, H = io.DisplaySize.y;
@@ -469,6 +796,54 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	const float pad = s * 0.45f;
 	const float small = s * 0.58f;
 	const float max_body = std::max(W * 0.6f, s * 6.0f);
+	const float gap = s * 0.25f;
+
+	// Parte de baixo: calibração, aviso e histórico de comandos
+	std::string in_title, in_line;
+	ImU32 in_title_col = kAccent, in_line_col = kMuted;
+	if (cal.active) {
+		in_title = calibration_prompt();
+		in_line = "Esc cancela. Dica: faça isto na tela de configuração de botões do jogo, que mostra qual botão é qual.";
+	} else if (show_done) {
+		in_title = cal.done_message;
+		in_title_col = cal.done_ok ? IM_COL32(83, 208, 140, 255) : kWarn;
+	} else if (g.show_history && g.mapping.entries.empty()) {
+		in_line = "Botões não configurados: aperte Shift+F9 com o controle na mão.";
+		in_line_col = kWarn;
+	} else if (g.show_history && xpad.tried_load && !xpad.get_state) {
+		in_line = "Não consegui carregar o XInput: só o teclado funciona.";
+		in_line_col = kWarn;
+	} else if (g.show_history && xpad.index < 0 && !g.kbd.configured()) {
+		in_line = "Nenhum controle encontrado (XInput). No teclado, configure as direções no menu (Home > Add-ons).";
+		in_line_col = kWarn;
+	}
+	const ImVec2 in_title_sz = in_title.empty() ? ImVec2(0, 0) : measure_wrapped(in_title.c_str(), s * 0.7f, max_body);
+	const ImVec2 in_line_sz = in_line.empty() ? ImVec2(0, 0) : measure_wrapped(in_line.c_str(), small, max_body);
+	float hist_w = 0.0f;
+	std::vector<HistoryCell> cells;
+	if (show_inputs) cells = layout_history(s, max_body, hist_w);
+	const float hist_h = (show_inputs && !cells.empty()) ? s * 0.62f + s * 0.42f * 1.2f : 0.0f;
+	float inputs_h = 0.0f;
+	if (!in_title.empty()) inputs_h += in_title_sz.y + gap * 0.5f;
+	if (!in_line.empty()) inputs_h += in_line_sz.y + gap * 0.5f;
+	inputs_h += hist_h;
+	const float inputs_w = std::max({in_title_sz.x, in_line_sz.x, hist_w});
+
+	if (!g.visible) {
+		// Só o histórico (F5 escondeu o combo)
+		if (inputs_h <= 0.0f) return;
+		const ImVec2 size(inputs_w + pad * 2.0f, inputs_h + pad * 2.0f);
+		const ImVec2 pos(std::clamp(g.pos_x * W - size.x * 0.5f, 0.0f, std::max(0.0f, W - size.x)),
+			std::clamp(g.pos_y * H - size.y * 0.5f, 0.0f, std::max(0.0f, H - size.y)));
+		ImDrawList *dl = ImGui::GetBackgroundDrawList(nullptr);
+		dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), IM_COL32(12, 12, 16, static_cast<int>(g.opacity * 255.0f)), s * 0.3f, 0);
+		float y = pos.y + pad;
+		const float x = pos.x + pad;
+		if (!in_title.empty()) { draw_text(dl, ImVec2(x, y), s * 0.7f, in_title_col, in_title, max_body); y += in_title_sz.y + gap * 0.5f; }
+		if (!in_line.empty()) { draw_text(dl, ImVec2(x, y), small, in_line_col, in_line, max_body); y += in_line_sz.y + gap * 0.5f; }
+		draw_history(dl, cells, ImVec2(x, y), s);
+		return;
+	}
 
 	const kofc::Character *ch = current_character();
 	const kofc::Combo *co = current_combo();
@@ -517,11 +892,11 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	if (!warn.empty()) warn_sz = measure_wrapped(warn.c_str(), small, max_body);
 
 	const float head_w = title_sz.x + s + counter_sz.x;
-	const float inner_w = std::max({head_w, body_sz.x, msg_sz.x, note_sz.x, warn_sz.x});
-	const float gap = s * 0.25f;
+	const float inner_w = std::max({head_w, body_sz.x, msg_sz.x, note_sz.x, warn_sz.x, inputs_w});
 	float inner_h = title_sz.y + gap + body_sz.y + msg_sz.y;
 	if (!note.empty()) inner_h += gap * 0.5f + note_sz.y;
 	if (!warn.empty()) inner_h += gap * 0.5f + warn_sz.y;
+	if (inputs_h > 0.0f) inner_h += gap * 1.5f + inputs_h;
 
 	const ImVec2 size(inner_w + pad * 2.0f, inner_h + pad * 2.0f);
 	const ImVec2 pos(std::clamp(g.pos_x * W - size.x * 0.5f, 0.0f, std::max(0.0f, W - size.x)),
@@ -551,6 +926,15 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	if (!warn.empty()) {
 		y += gap * 0.5f;
 		draw_text(dl, ImVec2(x, y), small, kWarn, warn, max_body);
+		y += warn_sz.y;
+	}
+	if (inputs_h > 0.0f) {
+		y += gap * 0.75f;
+		dl->AddLine(ImVec2(x, y), ImVec2(x + inner_w, y), IM_COL32(255, 255, 255, 40), 1.0f);
+		y += gap * 0.75f;
+		if (!in_title.empty()) { draw_text(dl, ImVec2(x, y), s * 0.7f, in_title_col, in_title, max_body); y += in_title_sz.y + gap * 0.5f; }
+		if (!in_line.empty()) { draw_text(dl, ImVec2(x, y), small, in_line_col, in_line, max_body); y += in_line_sz.y + gap * 0.5f; }
+		draw_history(dl, cells, ImVec2(x, y), s);
 	}
 }
 
@@ -941,9 +1325,108 @@ void draw_editor()
 	}
 }
 
+// ---------------------------------------------------------------- controle: configuração no menu
+
+void draw_controls_settings(reshade::api::effect_runtime *rt)
+{
+	const ImVec4 warn(1.0f, 0.5f, 0.5f, 1.0f), good(0.45f, 0.85f, 0.55f, 1.0f), accent(1.0f, 0.77f, 0.25f, 1.0f);
+
+	// Situação e o que está apertado agora (prova de que a leitura funciona)
+	if (xpad.tried_load && xpad.get_state == nullptr) ImGui::TextColored(warn, "Não consegui carregar o XInput: só o teclado funciona.");
+	else if (xpad.index >= 0) ImGui::TextColored(good, "Controle encontrado (XInput %d).", xpad.index + 1);
+	else ImGui::TextColored(warn, "Nenhum controle XInput encontrado. No Windows, controles de PlayStation precisam do Steam Input ligado.");
+	const RawInput raw = read_raw(rt, false);
+	std::string now = inputs_text(raw.pressed);
+	const char dir = kofc::numpad_from_axes(raw.x, raw.y);
+	if (dir != '5') now = std::string("direção ") + dir + (raw.pressed.empty() ? "" : ", " + now);
+	ImGui::Text("Apertando agora: %s", now.c_str());
+	const uint8_t game_buttons = g.mapping.buttons_for(raw.pressed);
+	if (game_buttons != 0) {
+		ImGui::SameLine(0.0f, -1.0f);
+		ImGui::TextColored(accent, "= %s no jogo", kofc::buttons_to_string(game_buttons).c_str());
+	}
+
+	if (ImGui::Checkbox("Mostrar histórico de comandos (F9)", &g.show_history)) save_config();
+
+	ImGui::Spacing();
+	if (cal.active) {
+		ImGui::TextColored(accent, "%s", calibration_prompt().c_str());
+		ImGui::TextDisabled("Esc cancela.");
+		if (ImGui::Button("Cancelar configuração", ImVec2(0, 0))) finish_calibration("Configuração cancelada.", false);
+	} else {
+		if (ImGui::Button("Configurar botões A, B, C e D (Shift+F9)", ImVec2(0, 0))) start_calibration({0, 1, 2, 3});
+		ImGui::TextDisabled("Dica: abra a configuração de botões do KOF XV, que mostra qual botão é qual, e faça isto por cima dela.");
+	}
+
+	// Botões do jogo
+	for (int b = 0; b < 4; ++b) {
+		const uint8_t bit = static_cast<uint8_t>(1u << b);
+		ImGui::PushID(b);
+		ImGui::Text("%s:", kButtonNames[b]);
+		ImGui::SameLine(0.0f, -1.0f);
+		const std::vector<uint32_t> ids = g.mapping.inputs_for(bit);
+		if (ids.empty()) ImGui::TextColored(warn, "não configurado");
+		else ImGui::TextUnformatted(inputs_text(ids).c_str());
+		ImGui::SameLine(0.0f, -1.0f);
+		if (ImGui::SmallButton("Trocar") && !cal.active) start_calibration({b});
+		if (!ids.empty()) {
+			ImGui::SameLine(0.0f, -1.0f);
+			if (ImGui::SmallButton("Limpar")) { g.mapping.clear_buttons(bit); save_config(); }
+		}
+		ImGui::PopID();
+	}
+
+	// Atalhos: um botão que aperta mais de um (ex.: C+D)
+	ImGui::Spacing();
+	ImGui::TextUnformatted("Atalhos (opcional): um botão que aperta vários de uma vez, como C+D.");
+	for (size_t i = 0; i < g.mapping.entries.size(); ++i) {
+		const kofc::ButtonMapping::Entry e = g.mapping.entries[i];
+		int count = 0;
+		for (int b = 0; b < 4; ++b) count += (e.buttons >> b) & 1;
+		if (count < 2) continue;
+		ImGui::PushID(static_cast<int>(100 + i));
+		ImGui::BulletText("%s = %s", input_name(e.input).c_str(), kofc::buttons_to_string(e.buttons).c_str());
+		ImGui::SameLine(0.0f, -1.0f);
+		const bool remove = ImGui::SmallButton("Remover");
+		ImGui::PopID();
+		if (remove) {
+			g.mapping.assign(e.input, 0);
+			save_config();
+			break;
+		}
+	}
+	static bool combo_bits[4] = {false, false, true, true};
+	for (int b = 0; b < 4; ++b) {
+		if (b > 0) ImGui::SameLine(0.0f, -1.0f);
+		const char label[2] = {static_cast<char>('A' + b), 0};
+		ImGui::PushID(200 + b);
+		ImGui::Checkbox(label, &combo_bits[b]);
+		ImGui::PopID();
+	}
+	ImGui::SameLine(0.0f, -1.0f);
+	uint8_t shortcut = 0;
+	for (int b = 0; b < 4; ++b) if (combo_bits[b]) shortcut |= static_cast<uint8_t>(1u << b);
+	ImGui::BeginDisabled(cal.active || shortcut == 0 || (shortcut & (shortcut - 1)) == 0);
+	if (ImGui::Button("Gravar atalho", ImVec2(0, 0))) start_calibration({20}, shortcut);
+	ImGui::EndDisabled();
+
+	// Direções no teclado
+	ImGui::Spacing();
+	if (g.kbd.configured())
+		ImGui::Text("Direções no teclado: cima %s, baixo %s, esquerda %s, direita %s", input_name(g.kbd.up).c_str(), input_name(g.kbd.down).c_str(),
+			input_name(g.kbd.left).c_str(), input_name(g.kbd.right).c_str());
+	else
+		ImGui::TextDisabled("Direções no teclado: não configuradas (só precisa se você joga no teclado).");
+	if (ImGui::SmallButton("Configurar direções do teclado") && !cal.active) start_calibration({10, 11, 12, 13});
+	if (g.kbd.configured()) {
+		ImGui::SameLine(0.0f, -1.0f);
+		if (ImGui::SmallButton("Limpar direções")) { g.kbd = {}; save_config(); }
+	}
+}
+
 // ---------------------------------------------------------------- aba "Add-ons" do menu do ReShade
 
-void on_settings(reshade::api::effect_runtime *)
+void on_settings(reshade::api::effect_runtime *rt)
 {
 	bool changed = false;
 
@@ -1005,6 +1488,12 @@ void on_settings(reshade::api::effect_runtime *)
 		ImGui::PopID();
 	}
 
+	if (ImGui::CollapsingHeader("Controle e histórico de comandos", ImGuiTreeNodeFlags_DefaultOpen)) {
+		ImGui::PushID("controls");
+		draw_controls_settings(rt);
+		ImGui::PopID();
+	}
+
 	if (ImGui::CollapsingHeader("Aparência e posição", 0)) {
 		changed |= ImGui::SliderFloat("Tamanho", &g.scale, 0.4f, 3.0f, "%.1fx", 0);
 		changed |= ImGui::SliderFloat("Fundo (transparência)", &g.opacity, 0.0f, 1.0f, "%.2f", 0);
@@ -1015,6 +1504,7 @@ void on_settings(reshade::api::effect_runtime *)
 	ImGui::Separator();
 	ImGui::TextDisabled("F5 mostrar/esconder   F6/F7 combo anterior/próximo");
 	ImGui::TextDisabled("Shift+F6/F7 personagem anterior/próximo   F8 trocar de lado");
+	ImGui::TextDisabled("F9 histórico de comandos   Shift+F9 configurar botões");
 
 	if (changed) save_config();
 }

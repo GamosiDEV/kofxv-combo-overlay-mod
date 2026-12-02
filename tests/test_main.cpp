@@ -1,5 +1,6 @@
 // Testes do leitor de notação e do arquivo de combos. Rodam no Linux e no Windows, sem o jogo.
 #include "combofile.hpp"
+#include "inputs.hpp"
 #include "notation.hpp"
 
 #include <cstdio>
@@ -178,6 +179,65 @@ static void test_edit()
 	EXPECT_EQ(kofc::validate_combo("Kyo", "Um", "2B | x", ""), "A notação não pode ter \"|\" (ele separa a observação).");
 }
 
+
+// Histórico de comandos e mapeamento de botões
+static void test_inputs()
+{
+	using namespace kofc;
+	EXPECT_EQ(std::string(1, numpad_from_axes(0, 0)), "5");
+	EXPECT_EQ(std::string(1, numpad_from_axes(1, -1)), "3");
+	EXPECT_EQ(std::string(1, numpad_from_axes(-1, 1)), "7");
+	EXPECT_EQ(std::string(1, numpad_from_axes(0, -5)), "2");
+	EXPECT_EQ(std::to_string(axis_from_stick(20000, 16000)), "1");
+	EXPECT_EQ(std::to_string(axis_from_stick(-20000, 16000)), "-1");
+	EXPECT_EQ(std::to_string(axis_from_stick(10000, 16000)), "0");
+	EXPECT_EQ(buttons_to_string(kBtnA | kBtnC), "AC");
+
+	ButtonMapping m;
+	m.assign(kPadBase + 14, kBtnA);
+	m.assign(kPadBase + 12, kBtnB);
+	m.assign(0x5A, kBtnA);              // tecla Z também é A
+	m.assign(kPadBase + 9, kBtnC | kBtnD); // atalho CD
+	EXPECT_EQ(buttons_to_string(m.buttons_for({kPadBase + 14, kPadBase + 12})), "AB");
+	EXPECT_EQ(buttons_to_string(m.buttons_for({kPadBase + 9})), "CD");
+	EXPECT_EQ(std::to_string(m.inputs_for(kBtnA).size()), "2");
+	m.assign(kPadBase + 14, kBtnB); // trocar o botão de lugar
+	EXPECT_EQ(std::to_string(m.inputs_for(kBtnA).size()), "1");
+	EXPECT_EQ(std::to_string(m.inputs_for(kBtnB).size()), "2");
+	const ButtonMapping back = ButtonMapping::from_string(m.to_string());
+	EXPECT_EQ(back.to_string(), m.to_string());
+	EXPECT_EQ(ButtonMapping::from_string("lixo,12:99,:3,65548:2").to_string(), "65548:2");
+	m.clear_buttons(kBtnB);
+	EXPECT_EQ(std::to_string(m.inputs_for(kBtnB).size()), "0");
+
+	KeyboardDirections k;
+	EXPECT_EQ(std::to_string(k.configured()), "0");
+	k.up = 87; k.down = 83; k.left = 65; k.right = 68;
+	EXPECT_EQ(KeyboardDirections::from_string(k.to_string()).to_string(), "87,83,65,68");
+	EXPECT_EQ(std::to_string(KeyboardDirections::from_string("87,83,65,68").configured()), "1");
+	EXPECT_EQ(KeyboardDirections::from_string("").to_string(), "0,0,0,0");
+
+	// 2 (3 quadros) -> 3 -> 6+A: três linhas; o A só conta como "apertado" na linha em que começou
+	InputHistory h;
+	const double f = 1000.0 / 60.0;
+	double t = 0;
+	h.push('5', 0, t);
+	for (int i = 0; i < 3; ++i) h.push('2', 0, t += f);
+	h.push('3', 0, t += f);
+	h.push('6', kBtnA, t += f);
+	h.push('6', kBtnA, t += f);
+	h.push('5', kBtnA, t += f);
+	EXPECT_EQ(std::to_string(h.entries().size()), "5");
+	EXPECT_EQ(std::string(1, h.entries()[1].dir), "2");
+	EXPECT_EQ(std::to_string(frames_between(h.entries()[1].start_ms, h.entries()[1].end_ms)), "3");
+	EXPECT_EQ(buttons_to_string(h.entries()[3].pressed), "A");
+	EXPECT_EQ(buttons_to_string(h.entries()[4].held), "A");
+	EXPECT_EQ(buttons_to_string(h.entries()[4].pressed), "");
+	InputHistory small(3);
+	for (int i = 0; i < 10; ++i) small.push(i % 2 ? '2' : '5', 0, i * f);
+	EXPECT_EQ(std::to_string(small.entries().size()), "3");
+}
+
 int main()
 {
 	test_shared_cases();
@@ -185,6 +245,7 @@ int main()
 	test_file();
 	test_keypad();
 	test_edit();
+	test_inputs();
 	std::printf("%d de %d verificações passaram\n", g_total - g_failed, g_total);
 	return g_failed == 0 ? 0 : 1;
 }
