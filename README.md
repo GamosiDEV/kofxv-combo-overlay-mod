@@ -131,6 +131,25 @@ Mais detalhes:
 - O overlay lê o que você aperta, não o que acontece no jogo. Ele não sabe se o golpe saiu ou acertou.
 - Ele lê controles XInput (Xbox e compatíveis). No Linux, os controles de PlayStation aparecem como XInput pelo Proton. No Windows, eles precisam do Steam Input ligado.
 
+## Marcar os passos enquanto você executa
+
+Com os botões configurados, o overlay acompanha o combo da tela:
+- o passo que você já fez fica **verde**;
+- o próximo fica com **borda amarela**;
+- quando o combo sai inteiro, tudo pisca verde ("Saiu!");
+- se você parar no meio (mais de 1,5 s sem o próximo golpe) ou recomeçar pelo primeiro golpe, o passo onde parou pisca **vermelho**.
+
+Embaixo do combo aparece "Completos: X de Y". No menu (Home > Add-ons > KOF Combos > Controle) aparece também em que passo você mais para, com o botão de zerar a contagem. A contagem recomeça quando você troca de combo, e dá para desligar a marcação no menu.
+
+Como ele confere cada passo:
+- **Botões juntos:** como AC, valem com até uns 4 quadros de diferença. P vale A ou C, e K vale B ou D.
+- **Golpe especial:** a sequência de direções precisa vir em ordem, com até uns 12 quadros entre uma direção e a próxima, e terminar até uns 10 quadros antes do botão. Numa direção reta, a diagonal vizinha também vale (o ↓ do 236 pode ser ↙). A meia-lua de um especial não vale de novo para o especial seguinte.
+- **Golpe de carga:** segurar a direção por uns 30 quadros.
+- **Golpe normal com direção:** o 2B vale com qualquer direção para baixo; o 6B precisa de frente.
+- **Perto, longe e no ar:** não dá para saber pelo controle, então vale só o botão.
+
+**Limites:** os tempos acima são aproximados, porque o KOF XV não publica os valores exatos, e ficam juntos em `src/tracker.hpp` para ajustar. O overlay confere o que você **aperta**: num link muito justo, ele pode marcar o passo e o golpe não sair no jogo.
+
 ## Atalhos
 
 | Tecla | Faz |
@@ -155,7 +174,8 @@ As escolhas ficam salvas no `ReShade.ini`, na seção `[KOF_COMBOS]`.
 - Testar no Windows e testar o editor de combos dentro do jogo.
 - Gravar o combo pelo controle (você faz o combo no treino e ele vira notação).
 - Testar no jogo o histórico de comandos e a configuração de botões (fase 1, recém-feita).
-- Fase 2: marcar cada passo do combo conforme você aperta. Fase 3: estatísticas (onde você mais erra).
+- Testar no jogo a marcação dos passos (fase 2, recém-feita) e ajustar os tempos.
+- Fase 3: estatísticas por combo guardadas entre sessões.
 - Atalhos do overlay pelo controle e teclas configuráveis.
 - A fonte padrão do ReShade é pixelada em tamanhos grandes. Dá para trocar em Home > Settings > Font.
 

@@ -1,6 +1,7 @@
 // Testes do leitor de notação e do arquivo de combos. Rodam no Linux e no Windows, sem o jogo.
 #include "combofile.hpp"
 #include "inputs.hpp"
+#include "tracker.hpp"
 #include "notation.hpp"
 
 #include <cstdio>
@@ -241,6 +242,132 @@ static void test_inputs()
 	EXPECT_EQ(std::to_string(small.entries().size()), "3");
 }
 
+// Marcação dos passos: sequências simuladas quadro a quadro
+struct Sim {
+	kofc::ComboTracker t;
+	double now = 0;
+	std::string events;
+	explicit Sim(const char *notation) { t.reset(kofc::build_steps(kofc::tokenize(notation))); }
+	// segura a direção e os botões por n quadros
+	Sim &in(char dir, uint8_t buttons, int n = 1)
+	{
+		for (int i = 0; i < n; ++i) {
+			const auto e = t.update(dir, buttons, now);
+			if (e == kofc::ComboTracker::Event::Advanced) events += 'a';
+			if (e == kofc::ComboTracker::Event::Completed) events += 'C';
+			if (e == kofc::ComboTracker::Event::Dropped) events += 'D';
+			now += 1000.0 / 60.0;
+		}
+		return *this;
+	}
+};
+
+static void test_tracker()
+{
+	using namespace kofc;
+	auto steps = [](const char *n) { return describe_steps(build_steps(tokenize(n))); };
+	EXPECT_EQ(steps("2B 2A > 236AC"), "2:B | 2:A | 236:AC");
+	EXPECT_EQ(steps("cr.B, cr.B > qcf + A"), "2:B | 2:B | 236:A");
+	EXPECT_EQ(steps("cl.C > 6B"), ":C | 6:B");
+	EXPECT_EQ(steps("(S)DM qcb db f + K/BD"), "21416:K/BD");
+	EXPECT_EQ(steps("2B x3 > 214A"), "2:B | 2:B | 2:B | 214:A");
+	EXPECT_EQ(steps("[4]6A"), "[4]6:A");
+	EXPECT_EQ(steps("run df + A"), "66: | 3:A");
+	EXPECT_EQ(steps("j.D, cl.C > 623C (no canto) {30%}"), ":D | :C | 623:C");
+	EXPECT_EQ(steps("2B 2A"), "2:B | 2:A");
+	// partes destacadas na tela: "2B" ocupa os tokens 0-1
+	const auto st = build_steps(tokenize("2B, 236A"));
+	EXPECT_EQ(std::to_string(st[0].first_token) + "-" + std::to_string(st[0].last_token), "0-1");
+	EXPECT_EQ(std::to_string(st[1].first_token) + "-" + std::to_string(st[1].last_token), "3-4");
+
+	const uint8_t A = kBtnA, B = kBtnB, C = kBtnC;
+	{ // combo completo, com o ↓ segurado de um golpe para o outro
+		Sim s("2B 2A > 236A");
+		s.in('5', 0, 5).in('2', B, 3).in('2', 0, 6).in('2', A, 3).in('2', 0, 2).in('3', 0, 2).in('6', 0, 2).in('6', A, 2).in('5', 0, 2);
+		EXPECT_EQ(s.events, "aaC");
+		EXPECT_EQ(std::to_string(s.t.completions()) + "/" + std::to_string(s.t.attempts()), "1/1");
+	}
+	{ // meia-lua começando no ↙ também vale; botão sem a meia-lua não vale
+		Sim ok("qcf + A");
+		ok.in('1', 0, 2).in('3', 0, 2).in('6', A, 2);
+		EXPECT_EQ(ok.events, "C");
+		Sim no("236A");
+		no.in('5', 0, 3).in('6', A, 2);
+		EXPECT_EQ(no.events, "");
+	}
+	{ // meia-lua lenta demais entre as direções não vale
+		Sim s("236A");
+		s.in('2', 0, 2).in('5', 0, 30).in('3', 0, 2).in('6', A, 2);
+		EXPECT_EQ(s.events, "");
+	}
+	{ // caiu por tempo: parou depois do 1º golpe
+		Sim s("2B 2A");
+		s.in('2', B, 2).in('5', 0, 120);
+		EXPECT_EQ(s.events, "aD");
+		EXPECT_EQ(std::to_string(s.t.last_drop_step()), "1");
+		EXPECT_EQ(std::to_string(s.t.drops()[1]), "1");
+	}
+	{ // recomeçou: apertou o 1º golpe de novo no meio do combo
+		Sim s("2B 2A > 236A");
+		s.in('2', B, 2).in('2', 0, 3).in('2', A, 2).in('5', 0, 30).in('2', B, 2);
+		EXPECT_EQ(s.events, "aaD");
+		EXPECT_EQ(std::to_string(s.t.current()), "1");
+		EXPECT_EQ(std::to_string(s.t.attempts()), "2");
+	}
+	{ // carga: precisa segurar trás tempo suficiente
+		Sim ok("[4]6A");
+		ok.in('4', 0, 40).in('6', A, 2);
+		EXPECT_EQ(ok.events, "C");
+		Sim no("[4]6A");
+		no.in('4', 0, 8).in('6', A, 2);
+		EXPECT_EQ(no.events, "");
+		Sim diag("[4]6A"); // trás-baixo também carrega trás
+		diag.in('1', 0, 40).in('6', A, 2);
+		EXPECT_EQ(diag.events, "C");
+	}
+	{ // botões juntos: AC com 2 quadros de diferença vale; com 10 não
+		Sim ok("AC");
+		ok.in('5', A, 2).in('5', A | C, 2);
+		EXPECT_EQ(ok.events, "C");
+		Sim no("AC");
+		no.in('5', A, 10).in('5', A | C, 2);
+		EXPECT_EQ(no.events, "");
+	}
+	{ // P = A ou C; K/BD aceita as duas opções
+		Sim p("P");
+		p.in('5', C, 2);
+		EXPECT_EQ(p.events, "C");
+		Sim k("K/BD");
+		k.in('5', B | kBtnD, 2);
+		EXPECT_EQ(k.events, "C");
+	}
+	{ // 6B não aceita 3B; 2B aceita 1B
+		Sim no("6B");
+		no.in('3', B, 2);
+		EXPECT_EQ(no.events, "");
+		Sim ok("2B");
+		ok.in('1', B, 2);
+		EXPECT_EQ(ok.events, "C");
+	}
+	{ // a mesma meia-lua não serve para dois especiais seguidos
+		Sim s("236A, 236B");
+		s.in('2', 0, 2).in('3', 0, 2).in('6', A, 2).in('6', 0, 4).in('6', B, 2);
+		EXPECT_EQ(s.events, "a");
+	}
+	{ // segurar o botão do passo anterior não conta como apertar de novo
+		Sim s("2B 2B");
+		s.in('2', B, 10);
+		EXPECT_EQ(s.events, "a");
+		s.in('2', 0, 2).in('2', B, 2);
+		EXPECT_EQ(s.events, "aC");
+	}
+	{ // passo só de direção (correr) e depois golpe
+		Sim s("run df + A");
+		s.in('5', 0, 2).in('6', 0, 2).in('5', 0, 2).in('6', 0, 3).in('3', A, 2);
+		EXPECT_EQ(s.events, "aC");
+	}
+}
+
 int main()
 {
 	test_shared_cases();
@@ -249,6 +376,7 @@ int main()
 	test_keypad();
 	test_edit();
 	test_inputs();
+	test_tracker();
 	std::printf("%d de %d verificações passaram\n", g_total - g_failed, g_total);
 	return g_failed == 0 ? 0 : 1;
 }

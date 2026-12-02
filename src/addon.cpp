@@ -22,6 +22,7 @@
 
 #include "combofile.hpp"
 #include "inputs.hpp"
+#include "tracker.hpp"
 
 extern "C" __declspec(dllexport) const char *NAME = "KOF Combos";
 extern "C" __declspec(dllexport) const char *DESCRIPTION =
@@ -66,6 +67,14 @@ struct State {
 	kofc::ButtonMapping mapping;
 	kofc::KeyboardDirections kbd;
 	kofc::InputHistory history;
+
+	// Marcação dos passos
+	bool track = true;
+	kofc::ComboTracker tracker;
+	std::string tracker_key; // combo que o tracker está seguindo
+	int flash = 0;           // 1 = completou, 2 = caiu
+	int flash_step = -1;
+	ULONGLONG flash_until = 0;
 };
 
 HMODULE g_module = nullptr;
@@ -134,6 +143,7 @@ void save_config()
 	}
 	reshade::set_config_value(nullptr, kSection, "ShowInputHistory", g.show_history);
 	reshade::set_config_value(nullptr, kSection, "ShowShortcutHint", g.show_hint);
+	reshade::set_config_value(nullptr, kSection, "TrackSteps", g.track);
 	reshade::set_config_value(nullptr, kSection, "Buttons", g.mapping.to_string().c_str());
 	reshade::set_config_value(nullptr, kSection, "KeyboardDirections", g.kbd.to_string().c_str());
 }
@@ -164,6 +174,7 @@ void load_config()
 	};
 	reshade::get_config_value(nullptr, kSection, "ShowInputHistory", g.show_history);
 	reshade::get_config_value(nullptr, kSection, "ShowShortcutHint", g.show_hint);
+	reshade::get_config_value(nullptr, kSection, "TrackSteps", g.track);
 	std::string text;
 	if (read_text("Buttons", text)) g.mapping = kofc::ButtonMapping::from_string(text);
 	if (read_text("KeyboardDirections", text)) g.kbd = kofc::KeyboardDirections::from_string(text);
@@ -595,6 +606,7 @@ struct Piece {
 	float font = 0.0f;
 	float w = 0.0f;
 	float gap = 0.0f; // espaço antes da peça
+	int token = -1;   // parte da notação (para destacar os passos)
 	float x = 0.0f, y = 0.0f;
 };
 
@@ -606,8 +618,10 @@ std::vector<Group> build_groups(const std::vector<kofc::Token> &tokens, float s,
 	const float small = s * 0.58f;
 	const float tok_gap = s * 0.16f;
 
+	int token = 0;
 	auto add_text = [&](Piece::Kind kind, const std::string &text, ImU32 color, float font) {
 		Piece p{kind, text, color, font};
+		p.token = token;
 		const ImVec2 m = measure(text.c_str(), font);
 		p.w = m.x + (kind == Piece::Pill ? font * 0.7f : 0.0f);
 		p.gap = tok_gap;
@@ -619,7 +633,8 @@ std::vector<Group> build_groups(const std::vector<kofc::Token> &tokens, float s,
 		groups.emplace_back();
 	};
 
-	for (const kofc::Token &t : tokens) {
+	for (; token < static_cast<int>(tokens.size()); ++token) {
+		const kofc::Token &t = tokens[static_cast<size_t>(token)];
 		using K = kofc::TokenKind;
 		switch (t.kind) {
 		case K::Motion: {
@@ -627,6 +642,7 @@ std::vector<Group> build_groups(const std::vector<kofc::Token> &tokens, float s,
 			for (size_t i = 0; i < d.size(); ++i) {
 				Piece p{Piece::Arrow, std::string(1, d[i]), kWhite, 0.0f, s * 0.78f};
 				p.gap = i == 0 ? tok_gap : 0.0f;
+				p.token = token;
 				groups.back().push_back(p);
 			}
 			break;
@@ -636,6 +652,7 @@ std::vector<Group> build_groups(const std::vector<kofc::Token> &tokens, float s,
 			for (char ch : d) {
 				Piece p{Piece::Hold, std::string(1, ch), kAccent, 0.0f, s * 0.95f};
 				p.gap = tok_gap;
+				p.token = token;
 				groups.back().push_back(p);
 			}
 			break;
@@ -643,6 +660,7 @@ std::vector<Group> build_groups(const std::vector<kofc::Token> &tokens, float s,
 		case K::Buttons:
 			for (size_t i = 0; i < t.text.size(); ++i) {
 				Piece p{Piece::Button, std::string(1, t.text[i]), 0, 0.0f, s * 0.92f};
+				p.token = token;
 				// Direção + botão ficam colados, como num golpe só.
 				const bool after_motion = i == 0 && !groups.back().empty() &&
 					(groups.back().back().kind == Piece::Arrow || groups.back().back().kind == Piece::Hold);
@@ -694,9 +712,33 @@ ImVec2 flow(std::vector<Group> &groups, float s, float max_w)
 	return ImVec2(used_w, groups.empty() ? 0.0f : y + line_h);
 }
 
-void draw_pieces(ImDrawList *dl, const std::vector<Group> &groups, ImVec2 origin, float s)
+// Estado de cada parte da notação na marcação dos passos.
+enum : uint8_t { kTokNone = 0, kTokDone, kTokCurrent, kTokDropped, kTokCompleted };
+
+void draw_pieces(ImDrawList *dl, const std::vector<Group> &groups, ImVec2 origin, float s, const std::vector<uint8_t> *states = nullptr)
 {
 	const float line_h = s * 1.12f;
+	// Fundo dos passos (feito = verde, próximo = borda amarela, onde caiu = vermelho), antes das peças.
+	if (states != nullptr) {
+		for (const Group &g : groups) {
+			for (size_t i = 0; i < g.size(); ++i) {
+				const Piece &p = g[i];
+				const uint8_t st = p.token >= 0 && static_cast<size_t>(p.token) < states->size() ? (*states)[static_cast<size_t>(p.token)] : kTokNone;
+				if (st == kTokNone) continue;
+				// junta com a peça anterior do mesmo estado, para formar uma faixa só
+				const bool joined = i > 0 && g[i - 1].token >= 0 && static_cast<size_t>(g[i - 1].token) < states->size() && (*states)[static_cast<size_t>(g[i - 1].token)] == st;
+				const float x0 = origin.x + p.x - (joined ? p.gap : s * 0.08f), x1 = origin.x + p.x + p.w + s * 0.08f;
+				const float y0 = origin.y + p.y + s * 0.02f, y1 = origin.y + p.y + line_h - s * 0.02f;
+				if (st == kTokDone) dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), IM_COL32(83, 208, 140, 70), s * 0.15f, 0);
+				else if (st == kTokCompleted) dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), IM_COL32(83, 208, 140, 150), s * 0.15f, 0);
+				else if (st == kTokDropped) dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), IM_COL32(255, 90, 90, 130), s * 0.15f, 0);
+				else if (st == kTokCurrent) {
+					dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), IM_COL32(255, 196, 64, 40), s * 0.15f, 0);
+					dl->AddLine(ImVec2(x0, y1), ImVec2(x1, y1), kAccent, s * 0.07f);
+				}
+			}
+		}
+	}
 	for (const Group &g : groups) {
 		for (const Piece &p : g) {
 			const ImVec2 tl(origin.x + p.x, origin.y + p.y);
@@ -787,11 +829,40 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	// Controle e teclado: um retrato por quadro, como o jogo lê.
 	const bool focused = game_has_focus();
 	const bool checking = !cal.done_message.empty() && cal.done_ok && GetTickCount64() < cal.done_until; // conferindo depois de configurar
+	// Marcação dos passos: segue o combo que está na tela (recomeça a contagem quando o combo muda).
+	const kofc::Character *track_ch = current_character();
+	const kofc::Combo *track_co = current_combo();
+	const bool tracking = g.track && g.visible && !cal.active && track_ch != nullptr && track_co != nullptr && !g.mapping.entries.empty();
+	if (tracking) {
+		const std::string key = track_ch->name + '\n' + track_co->name + '\n' + track_co->notation;
+		if (key != g.tracker_key) {
+			g.tracker.reset(kofc::build_steps(track_co->tokens));
+			g.tracker_key = key;
+			g.flash = 0;
+		}
+	}
+
 	RawInput raw;
-	if (focused && (g.show_history || cal.active || checking)) {
+	if (focused && (g.show_history || cal.active || checking || tracking)) {
 		raw = read_raw(rt, cal.active);
 		update_calibration(rt, raw);
-		g.history.push(kofc::numpad_from_axes(raw.x, raw.y), g.mapping.buttons_for(raw.pressed), now_ms());
+		const char dir = kofc::numpad_from_axes(raw.x, raw.y);
+		const uint8_t buttons = g.mapping.buttons_for(raw.pressed);
+		const double t = now_ms();
+		g.history.push(dir, buttons, t);
+		if (tracking) {
+			// O combo é escrito com o personagem virado para a direita: do lado P2, frente é a esquerda da tela.
+			const char relative = g.mirrored ? kofc::mirror_digits(std::string(1, dir))[0] : dir;
+			const auto ev = g.tracker.update(relative, buttons, t);
+			if (ev == kofc::ComboTracker::Event::Completed) {
+				g.flash = 1;
+				g.flash_until = GetTickCount64() + 900;
+			} else if (ev == kofc::ComboTracker::Event::Dropped) {
+				g.flash = 2;
+				g.flash_step = g.tracker.last_drop_step();
+				g.flash_until = GetTickCount64() + 900;
+			}
+		}
 	}
 
 	const bool show_done = !cal.done_message.empty() && GetTickCount64() < cal.done_until;
@@ -896,6 +967,28 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	ImVec2 note_sz(0, 0);
 	if (!note.empty()) note_sz = measure_wrapped(note.c_str(), small, max_body);
 
+	// Passos: feito (verde), da vez (borda amarela), onde caiu (vermelho); tudo verde quando completa.
+	std::vector<uint8_t> states;
+	std::string track_line;
+	if (tracking && co != nullptr && g.tracker.size() > 0) {
+		states.assign(co->tokens.size(), kTokNone);
+		const bool flashing = g.flash != 0 && GetTickCount64() < g.flash_until;
+		const auto &steps = g.tracker.steps();
+		for (size_t k = 0; k < steps.size(); ++k) {
+			uint8_t v = k < g.tracker.current() ? kTokDone : k == g.tracker.current() ? kTokCurrent : kTokNone;
+			if (flashing && g.flash == 1) v = kTokCompleted;
+			if (flashing && g.flash == 2 && static_cast<int>(k) == g.flash_step) v = kTokDropped;
+			for (int t = steps[k].first_token; t <= steps[k].last_token; ++t)
+				if (t >= 0 && static_cast<size_t>(t) < states.size()) states[static_cast<size_t>(t)] = v;
+		}
+		if (g.tracker.attempts() > 0)
+			track_line = "Completos: " + std::to_string(g.tracker.completions()) + " de " + std::to_string(g.tracker.attempts());
+		if (flashing && g.flash == 1) track_line = "Saiu! " + track_line;
+		if (flashing && g.flash == 2) track_line = "Parou no passo " + std::to_string(g.flash_step + 1) + ".  " + track_line;
+	}
+	ImVec2 track_sz(0, 0);
+	if (!track_line.empty()) track_sz = measure(track_line.c_str(), small);
+
 	std::string warn;
 	if (!g.load_error.empty()) warn = g.load_error;
 	else if (!g.file.problems.empty()) {
@@ -906,9 +999,10 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	if (!warn.empty()) warn_sz = measure_wrapped(warn.c_str(), small, max_body);
 
 	const float head_w = title_sz.x + s + counter_sz.x;
-	const float inner_w = std::max({head_w, body_sz.x, msg_sz.x, note_sz.x, warn_sz.x, inputs_w});
+	const float inner_w = std::max({head_w, body_sz.x, msg_sz.x, note_sz.x, warn_sz.x, inputs_w, track_sz.x});
 	float inner_h = title_sz.y + gap + body_sz.y + msg_sz.y;
 	if (!note.empty()) inner_h += gap * 0.5f + note_sz.y;
+	if (!track_line.empty()) inner_h += gap * 0.5f + track_sz.y;
 	if (!warn.empty()) inner_h += gap * 0.5f + warn_sz.y;
 	if (inputs_h > 0.0f) inner_h += gap * 1.5f + inputs_h;
 
@@ -926,7 +1020,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	draw_text(dl, ImVec2(x + inner_w - counter_sz.x, y), small, kMuted, counter + "   " + side);
 	y += title_sz.y + gap;
 	if (co != nullptr) {
-		draw_pieces(dl, groups, ImVec2(x, y), s);
+		draw_pieces(dl, groups, ImVec2(x, y), s, states.empty() ? nullptr : &states);
 		y += body_sz.y;
 	} else {
 		draw_text(dl, ImVec2(x, y), s * 0.7f, kWhite, message, max_body);
@@ -936,6 +1030,12 @@ void on_overlay(reshade::api::effect_runtime *rt)
 		y += gap * 0.5f;
 		draw_text(dl, ImVec2(x, y), small, kMuted, note, max_body);
 		y += note_sz.y;
+	}
+	if (!track_line.empty()) {
+		y += gap * 0.5f;
+		const bool flashing = g.flash != 0 && GetTickCount64() < g.flash_until;
+		draw_text(dl, ImVec2(x, y), small, flashing ? (g.flash == 1 ? IM_COL32(83, 208, 140, 255) : kWarn) : kMuted, track_line);
+		y += track_sz.y;
 	}
 	if (!warn.empty()) {
 		y += gap * 0.5f;
@@ -1362,6 +1462,19 @@ void draw_controls_settings(reshade::api::effect_runtime *rt)
 
 	if (ImGui::Checkbox("Mostrar histórico de comandos (F9)", &g.show_history)) save_config();
 	if (ImGui::Checkbox("Mostrar a dica dos atalhos (Shift+F9 / F9) embaixo do combo", &g.show_hint)) save_config();
+	if (ImGui::Checkbox("Marcar os passos do combo enquanto você executa", &g.track)) save_config();
+	if (g.track) {
+		ImGui::TextDisabled("Passo feito fica verde, o da vez fica com borda amarela. Ele confere o que você aperta, não se o golpe acertou.");
+		if (g.tracker.attempts() > 0) {
+			std::string where;
+			const auto &drops = g.tracker.drops();
+			for (size_t k = 0; k < drops.size(); ++k)
+				if (drops[k] > 0) where += (where.empty() ? "" : ", ") + ("passo " + std::to_string(k + 1) + ": " + std::to_string(drops[k]) + "x");
+			ImGui::Text("Neste combo: %d completo(s) de %d tentativa(s).", g.tracker.completions(), g.tracker.attempts());
+			if (!where.empty()) ImGui::Text("Onde parou: %s", where.c_str());
+			if (ImGui::SmallButton("Zerar contagem")) g.tracker.reset_counts();
+		}
+	}
 
 	ImGui::Spacing();
 	if (cal.active) {
