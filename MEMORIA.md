@@ -163,6 +163,14 @@ Prioridades do usuário: qualidade de vida para leigos ("quero muito"; hoje acha
 6. **Resistir a patches do jogo (item 2):** procurar os endereços por padrão de código. Se sair um patch antes, isto passa na frente.
 7. **Gravar o combo pelo controle (item 1):** talvez.
 
+## Continuação na nuvem (combinado em 2026-12-02)
+
+O usuário não pode deixar este Linux ligado e vai continuar a sessão pela nuvem ("Continuar na nuvem"), testando no PC de casa (Windows).
+- A máquina da nuvem começa vazia: para compilar, refazer o ambiente de `docs/compilar.md` (clang/lld/cmake/ninja + SDK pelo xwin em `~/.local/share/xwin-sdk`; aqui as ferramentas LLVM tinham sufixo `-21`) e rodar `scripts/fetch_deps.sh` (a pasta `third_party/` não vai no git).
+- O jogo não é alcançável da nuvem: o usuário instala pelo guia a partir de um pacote publicado e manda prints e o `ReShade.log` da pasta do jogo (no Windows: `...\steamapps\common\THE KING OF FIGHTERS XV\KOFXV\Binaries\Win64`).
+- Se o `gh` não funcionar na nuvem, passar ao usuário o que ele precisa fazer na página do GitHub (ele se ofereceu).
+- Ficaram só neste Linux (fora do git): `research/local-ue4ss-20261202/` (backup do UE4SS e logs; os resultados estão em `research/NOTAS.md`), `build/`, `dist/`, `third_party/`.
+
 ## Lembretes
 
 - Commits em português, terminando com `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Fazer o push depois de cada etapa: o usuário não quer perder nada.
