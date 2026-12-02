@@ -5,7 +5,7 @@
 //   personagem[i]   = *(gerente + 0x18 + 8*i)       i = 0 (jogador 1) ou 1 (jogador 2)
 //   número interno  = *(int32*)(personagem + 0x148) -> ECharacterID pela tabela do próprio jogo
 //   posição X       = *(float*)(personagem + 0xa0)
-//   hits do combo   = função virtual +0x13c0 do personagem (devolve um ponteiro para o número)
+//   hits do combo   = *(int32*)( *(personagem + 0x90) + 0x7ac )  (o que a função virtual +0x13c0 calcula)
 // Só funciona na versão do jogo conferida; em outra versão fica desligado.
 #pragma once
 

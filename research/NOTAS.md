@@ -49,8 +49,21 @@ Conclusão: **dá para saber se o golpe acertou, o personagem de cada lado e o l
 2. **Tudo no addon:** o addon acha sozinho os objetos da Unreal (como o UE4SS faz, por padrões de bytes do executável) e chama essas funções. A instalação continua a mesma, mas dá mais trabalho: as funções precisam rodar na thread do jogo, e o ReShade desenha em outra, então é preciso um gancho.
 3. **Ler direto a memória da luta:** desmontar as funções nativas (`execGetCombo`...) para achar onde a SNK guarda os valores e só ler a memória. Sem gancho, mas mais frágil a atualizações do jogo.
 
+## Caminho 3: ler direto da memória (2026-12-02)
+
+Análise estática do executável 2.52.0 (`TimeDateStamp` 0x6a7dc969, `SizeOfImage` 0x58f4000) com `llvm-objdump`, a partir das tabelas de funções nativas da Unreal (pares nome → função `exec`):
+
+- `execGetCombo` (0x14145adc0) chama `UBattleHudValueGetter::GetCombo` (0x14127b2c0), que faz, para cada jogador: gerente = `*(0x1451997d0)`; jogador = gerente + 0x6B4E0 + 8×i (o 1º byte é o número do jogador); personagem = `*(gerente + 0x18 + 8×número)`; hits = `*(int*)(vtable[0x13c0](personagem))`; visível = hits > 1.
+- vtable[0x13c0] = 0x1410adde0: chama vtable[0xc20] (0x140e65cd0 = `mov rax, [rcx+0x90]; ret`) e devolve esse ponteiro + 0x7ac. Logo **hits = `*(int*)(*(personagem + 0x90) + 0x7ac)`**. A tabela virtual (RVA 0x3dd7170) é a mesma para Shun'ei, Isla, Terry e Leona.
+- `GetCharacterID` (0x14127b120): `ECharacterID` = conversão (0x140fe3960, um switch com tabela de saltos) de `*(int*)(personagem + 0x148)`. A tabela foi reproduzida: 63 números internos com personagem.
+- `GetPlayerActorLocation` (0x1412123e0): posição = `*(float*)(personagem + 0xa0/0xa4/0xa8)` × 10.
+
+**Conferido no jogo pelo addon** (lendo a memória com `ReadProcessMemory`, sem chamar código do jogo): personagens Shun'ei (interno 39 → SHU), Isla (61 → ISR), Terry (6 → TRY) e Leona (9 → LEO) certos; posição X acompanhando os movimentos e a troca de lado. **Hits:** a cadeia acima foi lida do código do jogo, mas ainda falta conferir o valor no jogo (a 1ª versão do leitor esperava um formato de função mais simples).
+
+`UDebugGameInstanceSubsystem::GetCharaNameString` devolve texto vazio no jogo final: os nomes dos DLCs (`D01`…`D23`) precisam ser confirmados no jogo.
+
 ## O que ainda está em aberto
 
 - `IsCounterDamaged`, `IsPunish`, `IsGuardCrash`: falta um teste dirigido, com contra-ataque ligado no treino.
 - Nomes dos DLCs (`D01`…`D23`): só mapear o que for visto no jogo.
-- Escolher como levar os dados ao overlay (opções acima).
+- Conferir no jogo os hits lidos da memória (`*(*(personagem+0x90)+0x7ac)`) contra o contador da tela.

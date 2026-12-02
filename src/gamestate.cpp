@@ -19,6 +19,12 @@ constexpr uintptr_t kCharaSlots = 0x18;
 constexpr uintptr_t kCharaInternalId = 0x148;
 constexpr uintptr_t kCharaPosX = 0xa0;
 constexpr uintptr_t kComboVirtual = 0x13c0;
+// A função dos hits (+0x13c0) faz: p = virtual +0xc20 (que devolve *(personagem + 0x90)); devolve p + 0x7ac.
+constexpr uintptr_t kComboFunction = 0x10adde0;  // RVA esperado em vtable +0x13c0
+constexpr uintptr_t kComboInner = 0xc20;
+constexpr uintptr_t kComboInnerFunction = 0xe65cd0; // RVA esperado em vtable +0xc20 (mov rax, [rcx+0x90]; ret)
+constexpr uintptr_t kComboObject = 0x90;
+constexpr uintptr_t kComboCount = 0x7ac;
 constexpr uintptr_t kIdIndexTable = 0xfe3b88;  // tabela de bytes do switch (função 0x140fe3960)
 constexpr uintptr_t kIdTargetTable = 0xfe3a84; // tabela de saltos do mesmo switch
 
@@ -63,21 +69,22 @@ int convert_id(int internal)
 	return 0;                                              // xor al, al; ret
 }
 
-// A função virtual dos hits devolve um ponteiro para o número. Formatos simples são decodificados aqui;
-// os outros ficam desconhecidos (e os bytes vão para o log).
-bool combo_offset(uintptr_t fn, int32_t &offset)
+// Hits dados pelo jogador: o mesmo que a função virtual +0x13c0 do jogo calcula. Só confia se a tabela
+// virtual do personagem aponta para as funções conferidas no executável.
+bool read_combo(uintptr_t chara, int &hits)
 {
-	uint8_t c[8] = {};
-	if (!read_mem(fn, c, sizeof(c))) return false;
-	if (c[0] == 0x48 && c[1] == 0x8D && c[2] == 0x81 && c[7] == 0xC3) { // lea rax, [rcx+disp32]; ret
-		std::memcpy(&offset, c + 3, 4);
+	uintptr_t vt = 0, fn = 0, inner = 0, obj = 0;
+	int32_t value = 0;
+	if (!read_as(chara, vt) || !read_as(vt + kComboVirtual, fn) || !read_as(vt + kComboInner, inner)) return false;
+	if (fn != g_base + kComboFunction || inner != g_base + kComboInnerFunction) return false;
+	if (!read_as(chara + kComboObject, obj)) return false;
+	if (obj == 0) { // o jogo devolve ponteiro nulo -> 0 hits
+		hits = 0;
 		return true;
 	}
-	if (c[0] == 0x48 && c[1] == 0x8D && c[2] == 0x41 && c[4] == 0xC3) { // lea rax, [rcx+disp8]; ret
-		offset = static_cast<int8_t>(c[3]);
-		return true;
-	}
-	return false;
+	if (!read_as(obj + kComboCount, value)) return false;
+	hits = value;
+	return true;
 }
 
 uintptr_t chara_ptr(uintptr_t manager, int i)
@@ -106,20 +113,14 @@ Snapshot read()
 			s.chara_id[i] = convert_id(internal);
 		}
 		read_as(c[i] + kCharaPosX, s.x[i]);
-		uintptr_t vt = 0, fn = 0;
-		int32_t off = 0;
-		int32_t hits = 0;
-		if (read_as(c[i], vt) && read_as(vt + kComboVirtual, fn) && combo_offset(fn, off) && read_as(c[i] + static_cast<intptr_t>(off), hits))
-			s.combo[i] = hits;
-		else
-			s.combo_known = false;
+		if (!read_combo(c[i], s.combo[i])) s.combo_known = false;
 	}
 	return s;
 }
 
 std::string diagnostics(const Snapshot &s)
 {
-	char buf[512];
+	char buf[640];
 	if (!s.supported) return "KOF Combos: versão do jogo não conferida; leitura da luta desligada.";
 	uintptr_t manager = 0;
 	read_as(g_base + kBattleManager, manager);
@@ -135,8 +136,8 @@ std::string diagnostics(const Snapshot &s)
 		if (fn) read_mem(fn, code, sizeof(code));
 		char hex[64] = {};
 		for (int k = 0; k < 24; ++k) std::snprintf(hex + 2 * k, 3, "%02x", code[k]);
-		std::snprintf(buf, sizeof(buf), " | P%d interno=%d id=%d x=%.1f vtable=+%llx funcHits=+%llx bytes=%s hits=%d", i + 1, s.internal_id[i],
-			s.chara_id[i], static_cast<double>(s.x[i]), vt ? static_cast<unsigned long long>(vt - g_base) : 0ull,
+		std::snprintf(buf, sizeof(buf), " | P%d interno=%d id=%d x=%.1f hitsConferido=%d vtable=+%llx funcHits=+%llx bytes=%s hits=%d", i + 1,
+			s.internal_id[i], s.chara_id[i], static_cast<double>(s.x[i]), s.combo_known ? 1 : 0, vt ? static_cast<unsigned long long>(vt - g_base) : 0ull,
 			fn ? static_cast<unsigned long long>(fn - g_base) : 0ull, hex, s.combo[i]);
 		out += buf;
 	}
