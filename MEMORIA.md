@@ -113,7 +113,7 @@ Executável 2.52.0: `TimeDateStamp` 0x6a7dc969, `SizeOfImage` 0x58f4000, base 0x
 - Funções da Unreal úteis, se um dia voltar ao UE4SS: `UBattleHudValueGetter` (GetCombo, GetCharacterID, IsDuringCombo, GetGuard, GetGaugeHP...) e `AGameModeBattle::GetPlayerActorLocation`. Em Lua, um parâmetro de saída é uma tabela vazia, e depois da chamada ela tem um campo com o nome do parâmetro.
 - Ainda em aberto: como saber pela memória que o golpe foi defendido (pelo UE4SS, a guarda cai), e se contra-ataque, punição e quebra de guarda funcionam.
 
-## Tarefa em andamento: dados da luta no overlay (feito, falta o teste no jogo)
+## Dados da luta no overlay (publicado na v0.2.0)
 
 Implementado em 2026-12-02, compilado, com os testes passando (258 C++ e 89 JS), e instalado na pasta do jogo:
 1. `src/characters.*`: código → nome. Base 1..39 na ordem dos times (grupos de 3 batem 1 a 1 com o guia: ERZ = Elisabeth, KKR = Kukri, CLN = Krohnen, KOD = King of Dinosaurs, AGL = Ángel, MRY = Blue Mary, KDS = K’). Teste garante que os 39 nomes existem no `kof-guia.txt`.
@@ -125,6 +125,13 @@ Primeiro teste no jogo (2026-12-02): tudo certo, menos falsos vermelhos ao repet
 Segundo teste (2026-12-02): lado automático e troca de personagem funcionando; Ash (ASH) conferido. A correção da reserva (`ce1d328`) ainda não foi exercitada no jogo, mas está instalada.
 
 Antigo próximo passo: o usuário testa no Treino (acerto, defesa, combo que cai, troca de lado, troca de personagem, um DLC). Depois, ajustar o que aparecer, e só então lançar a v0.2.0 (`package.sh`, `gh release create`).
+
+## Versões publicadas
+
+- v0.1.0 (2026-12-02): overlay, guia, editor, marcação pelos comandos, modo memória, atalhos.
+- v0.2.0 (2026-12-02, commit `3268299`): dados da luta (acerto, lado e personagem automáticos). Publicada a pedido do usuário ("Publica agora") antes de testar no jogo a correção da reserva (`ce1d328`). Zip público conferido.
+
+Pendências: testar no jogo a reserva do hit adiantado (o "saiu" deve mostrar 4+ hits no 1º combo do Shun'ei); conferir os outros 30 códigos do elenco base; nomes dos DLCs; teste no Windows.
 
 ## Lembretes
 
