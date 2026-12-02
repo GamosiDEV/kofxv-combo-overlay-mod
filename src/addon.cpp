@@ -19,6 +19,7 @@
 #include <cstring>
 #include <functional>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -110,6 +111,15 @@ struct State {
 	float opacity = 0.90f;
 	bool compact = false; // caixa compacta: só o combo, os passos e a situação
 
+	// Favoritos ("Personagem:Nome do combo") e busca no menu
+	std::set<std::string> favorites;
+	char search[128] = {};
+
+	// Arrastar a caixa com o mouse (com o menu do ReShade aberto na aba Add-ons)
+	ULONGLONG settings_seen = 0; // última vez que o menu do mod foi desenhado
+	bool card_valid = false, dragging = false;
+	ImVec2 card_min{}, card_max{}, drag_offset{};
+
 	// Letra Lato: o addon põe no ReShade uma vez (se o campo Font estiver vazio) e confere ao fechar,
 	// porque o ReShade regrava a configuração dele ao sair e apagaria o valor.
 	bool font_auto_done = false;
@@ -178,10 +188,23 @@ const kofc::LibraryCharacter *current_character()
 	return &g.lib[static_cast<size_t>(clamp_index(g.character, static_cast<int>(g.lib.size())))];
 }
 
+const char *const kFavorites = "Favoritos";
+
+std::string favorite_key(const std::string &character, const kofc::Combo &c) { return character + ":" + c.name; }
+bool is_favorite(const std::string &character, const kofc::Combo &c) { return g.favorites.count(favorite_key(character, c)) > 0; }
+
+// Categorias do personagem; "Favoritos" vem primeiro quando ele tem algum
 std::vector<std::string> current_categories()
 {
 	const kofc::LibraryCharacter *ch = current_character();
-	return ch != nullptr ? kofc::categories_of(*ch) : std::vector<std::string>();
+	if (ch == nullptr) return {};
+	std::vector<std::string> cats = kofc::categories_of(*ch);
+	for (const kofc::LibraryCombo &e : ch->combos)
+		if (is_favorite(ch->name, *e.combo)) {
+			cats.insert(cats.begin(), kFavorites);
+			break;
+		}
+	return cats;
 }
 
 // "" = todos
@@ -195,7 +218,15 @@ std::string current_category_label()
 std::vector<size_t> current_filtered()
 {
 	const kofc::LibraryCharacter *ch = current_character();
-	return ch != nullptr ? kofc::filter_combos(*ch, current_category_label()) : std::vector<size_t>();
+	if (ch == nullptr) return {};
+	const std::string cat = current_category_label();
+	if (cat == kFavorites) {
+		std::vector<size_t> out;
+		for (size_t i = 0; i < ch->combos.size(); ++i)
+			if (is_favorite(ch->name, *ch->combos[i].combo)) out.push_back(i);
+		return out;
+	}
+	return kofc::filter_combos(*ch, cat);
 }
 
 const kofc::LibraryCombo *current_entry()
@@ -261,6 +292,9 @@ void save_config()
 	reshade::set_config_value(nullptr, kSection, "Opacity", g.opacity);
 	reshade::set_config_value(nullptr, kSection, "Compact", g.compact);
 	reshade::set_config_value(nullptr, kSection, "FontAutoSet", g.font_auto_done);
+	std::string favs;
+	for (const std::string &f : g.favorites) favs += (favs.empty() ? "" : "|") + f;
+	reshade::set_config_value(nullptr, kSection, "Favorites", favs.c_str());
 	reshade::set_config_value(nullptr, kSection, "PanelLeft", g.pos_x);
 	reshade::set_config_value(nullptr, kSection, "PanelTop", g.pos_y);
 	if (const kofc::LibraryCharacter *c = current_character()) {
@@ -310,11 +344,11 @@ void load_config()
 	// Valores com vírgula viram lista no ReShade.ini e voltam com os itens separados por '\0':
 	// junta de novo com vírgula (assim a configuração gravada no formato antigo continua valendo).
 	auto read_text = [](const char *key, std::string &out) {
-		char text[4096] = {};
-		size_t n = sizeof(text);
-		if (!reshade::get_config_value(nullptr, kSection, key, text, &n)) return false;
-		n = std::min(n, sizeof(text));
-		out.assign(text, n);
+		std::vector<char> text(65536, '\0');
+		size_t n = text.size();
+		if (!reshade::get_config_value(nullptr, kSection, key, text.data(), &n)) return false;
+		n = std::min(n, text.size());
+		out.assign(text.data(), n);
 		while (!out.empty() && out.back() == '\0') out.pop_back();
 		std::replace(out.begin(), out.end(), '\0', ',');
 		return true;
@@ -350,6 +384,16 @@ void load_config()
 	reshade::get_config_value(nullptr, kSection, "AutoSide", g.auto_side);
 	reshade::get_config_value(nullptr, kSection, "AutoCharacter", g.auto_character);
 	if (read_text("CharacterMap", text)) g.chara_map = kofc::CharaMap::from_string(text);
+	if (read_text("Favorites", text)) {
+		g.favorites.clear();
+		size_t pos = 0;
+		while (pos <= text.size()) {
+			size_t end = text.find('|', pos);
+			if (end == std::string::npos) end = text.size();
+			if (end > pos) g.favorites.insert(text.substr(pos, end - pos));
+			pos = end + 1;
+		}
+	}
 	g.scale = std::clamp(g.scale, 0.4f, 3.0f);
 	g.opacity = std::clamp(g.opacity, 0.0f, 1.0f);
 	g.pos_x = std::clamp(g.pos_x, 0.0f, 1.0f);
@@ -1238,6 +1282,11 @@ void draw_cards(const std::vector<Card> &cards, float s, float pad, float W, flo
 			pos = ImVec2(std::clamp(x, 0.0f, std::max(0.0f, W - size.x)), std::clamp(y, 0.0f, std::max(0.0f, H - size.y)));
 		}
 		draw_card(dl, c, pos, size, inner_w, s, pad);
+		if (c.accent) {
+			g.card_valid = true;
+			g.card_min = pos;
+			g.card_max = ImVec2(pos.x + size.x, pos.y + size.y);
+		}
 		y = pos.y + size.y + spacing;
 		col_w = std::max(col_w, size.x);
 	}
@@ -1712,6 +1761,29 @@ void update_game()
 	}
 }
 
+// Com o menu do mod aberto, clicar na caixa e arrastar muda o lugar dela.
+void handle_drag()
+{
+	const ImGuiIO &io = ImGui::GetIO();
+	const bool menu_open = GetTickCount64() - g.settings_seen < 500;
+	const ImVec2 m = ImGui::GetMousePos();
+	if (!g.dragging) {
+		if (menu_open && g.card_valid && ImGui::IsMouseClicked(ImGuiMouseButton_Left, false) && !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow) &&
+			m.x >= g.card_min.x && m.x <= g.card_max.x && m.y >= g.card_min.y && m.y <= g.card_max.y) {
+			g.dragging = true;
+			g.drag_offset = ImVec2(m.x - g.card_min.x, m.y - g.card_min.y);
+		}
+		return;
+	}
+	if (ImGui::IsMouseDown(ImGuiMouseButton_Left) && io.DisplaySize.x > 0.0f && io.DisplaySize.y > 0.0f) {
+		g.pos_x = std::clamp((m.x - g.drag_offset.x) / io.DisplaySize.x, 0.0f, 1.0f);
+		g.pos_y = std::clamp((m.y - g.drag_offset.y) / io.DisplaySize.y, 0.0f, 1.0f);
+	} else {
+		g.dragging = false;
+		save_config();
+	}
+}
+
 void on_overlay(reshade::api::effect_runtime *rt)
 {
 	if (!g.config_loaded) {
@@ -1722,6 +1794,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	poll_file(false);
 	update_key_capture(rt);
 	handle_keys(rt);
+	handle_drag();
 	update_game();
 
 	// Pesquisa: o que dá para ler da luta (só leitura de memória)
@@ -2161,6 +2234,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 			{key_label(A::Mirror), "lado"}, {key_label(A::ToggleHistory), "comandos"}, {key_label(A::Calibrate), "botões"},
 			{kofc::hotkey_label(g.reshade_menu_key, key_name(g.reshade_menu_key.vk)), "menu"}}), tiny, kMuted, max_body, gap * 0.2f));
 	}
+	g.card_valid = false;
 	std::vector<Card> cards(3);
 	cards[0].rows = std::move(rows);
 	cards[0].accent = true;
@@ -2587,22 +2661,6 @@ void draw_controls_settings(reshade::api::effect_runtime *rt)
 		ImGui::TextColored(accent, "= %s no jogo", kofc::buttons_to_string(game_buttons).c_str());
 	}
 
-	if (ImGui::Checkbox(("Mostrar histórico de comandos (" + key_label(kofc::Action::ToggleHistory) + ")###hist").c_str(), &g.show_history)) save_config();
-	if (ImGui::Checkbox("Mostrar todos os atalhos no rodapé da caixa###hint", &g.show_hint)) save_config();
-	if (ImGui::Checkbox("Marcar os passos do combo enquanto você executa", &g.track)) save_config();
-	if (g.track) {
-		ImGui::TextDisabled("Passo feito fica verde, o da vez fica com borda amarela. Ele confere o que você aperta, não se o golpe acertou.");
-		if (g.tracker.attempts() > 0) {
-			std::string where;
-			const auto &drops = g.tracker.drops();
-			for (size_t k = 0; k < drops.size(); ++k)
-				if (drops[k] > 0) where += (where.empty() ? "" : ", ") + ("passo " + std::to_string(k + 1) + ": " + std::to_string(drops[k]) + "x");
-			ImGui::Text("Neste combo: %d completo(s) de %d tentativa(s).", g.tracker.completions(), g.tracker.attempts());
-			if (!where.empty()) ImGui::Text("Onde parou: %s", where.c_str());
-			if (ImGui::SmallButton("Zerar contagem")) g.tracker.reset_counts();
-		}
-	}
-
 	ImGui::Spacing();
 	if (cal.active) {
 		ImGui::TextColored(accent, "%s", calibration_prompt().c_str());
@@ -2764,64 +2822,69 @@ bool draw_game_settings()
 	return changed;
 }
 
-void on_settings(reshade::api::effect_runtime *rt)
+// Busca: minúsculas e sem acento (para "ramon" achar "Ramón")
+std::string fold(const std::string &in)
+{
+	std::string out;
+	out.reserve(in.size());
+	for (size_t i = 0; i < in.size(); ++i) {
+		const unsigned char c = static_cast<unsigned char>(in[i]);
+		if (c >= 'A' && c <= 'Z') out += static_cast<char>(c - 'A' + 'a');
+		else if (c == 0xC3 && i + 1 < in.size()) {
+			// 2º byte de U+00C0..U+00FF: 0x80..0xBF; | 0x20 junta maiúscula e minúscula em 0xA0..0xBF
+			const unsigned char d = static_cast<unsigned char>(in[++i]) | 0x20;
+			const char *map = "aaaaaaeceeeeiiiidnooooo/ouuuuyty";
+			out += d >= 0xA0 ? map[d - 0xA0] : '?';
+		} else out += static_cast<char>(c);
+	}
+	return out;
+}
+
+// "(?)" com a explicação ao passar o mouse
+void help(const char *text)
+{
+	ImGui::SameLine(0.0f, -1.0f);
+	ImGui::TextDisabled("(?)");
+	ImGui::SetItemTooltip("%s", text);
+}
+
+const ImVec4 kMenuWarn(1.0f, 0.55f, 0.55f, 1.0f), kMenuGold(1.0f, 0.81f, 0.43f, 1.0f), kMenuOk(0.65f, 0.93f, 0.75f, 1.0f);
+
+bool tab_combos()
 {
 	bool changed = false;
+	ImGui::TextDisabled("Escolha o combo que aparece na tela. Os atalhos fazem o mesmo durante o treino.");
 
-	ImGui::TextWrapped("Arquivo de combos: %s", g.path_utf8.c_str());
-	if (ImGui::Button("Abrir arquivo", ImVec2(0, 0)))
-		ShellExecuteW(nullptr, L"open", g.path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-	ImGui::SameLine(0.0f, -1.0f);
-	if (ImGui::Button("Abrir pasta", ImVec2(0, 0)))
-		ShellExecuteW(nullptr, L"open", module_dir().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-	ImGui::SameLine(0.0f, -1.0f);
-	if (ImGui::Button("Recarregar", ImVec2(0, 0))) poll_file(true);
-
-	size_t total = 0;
-	for (const kofc::Character &c : g.file.characters) total += c.combos.size();
-	ImGui::Text("%d personagem(ns), %d combo(s). O arquivo recarrega sozinho quando você salva.",
-		static_cast<int>(g.file.characters.size()), static_cast<int>(total));
-	if (!g.load_error.empty()) ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "%s", g.load_error.c_str());
-	for (const kofc::Problem &p : g.file.problems)
-		ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "Linha %d: %s", p.line, p.message.c_str());
-
-	// Combos do guia
-	if (g.guide_found) {
-		size_t guide_total = 0;
-		for (const kofc::Character &c : g.guide.characters) guide_total += c.combos.size();
-		if (ImGui::Checkbox("Mostrar os combos do guia (kof-guia.txt)", &g.use_guide)) {
-			rebuild_library();
-			changed = true;
+	// Busca em todos os personagens
+	ImGui::SetNextItemWidth(-1.0f);
+	ImGui::InputTextWithHint("###search", "Procurar combo (nome, personagem ou comando)", g.search, sizeof(g.search), 0, nullptr, nullptr);
+	const std::string query = fold(g.search);
+	if (!query.empty()) {
+		int found = 0;
+		if (ImGui::BeginChild("###results", ImVec2(0.0f, ImGui::GetFontSize() * 12.0f), ImGuiChildFlags_Borders, 0)) {
+			for (const kofc::LibraryCharacter &lc : g.lib) {
+				const bool char_match = fold(lc.name).find(query) != std::string::npos;
+				for (const kofc::LibraryCombo &e : lc.combos) {
+					if (found >= 80) break;
+					if (!char_match && fold(e.combo->name).find(query) == std::string::npos && fold(e.combo->notation).find(query) == std::string::npos) continue;
+					++found;
+					const std::string label = lc.name + "  \xC2\xB7  " + e.combo->name + "###r" + std::to_string(found);
+					if (ImGui::Selectable(label.c_str(), false, 0, ImVec2(0, 0))) {
+						select_by_names(lc.name, std::string(), e.combo->name, e.combo->notation, 0);
+						g.search[0] = '\0';
+						changed = true;
+					}
+					ImGui::SetItemTooltip("%s", e.combo->notation.c_str());
+				}
+			}
+			if (found == 0) ImGui::TextDisabled("Nenhum combo com \"%s\".", g.search);
+			else if (found >= 80) ImGui::TextDisabled("Mostrando os 80 primeiros. Escreva mais para filtrar.");
 		}
-		ImGui::SameLine(0.0f, -1.0f);
-		ImGui::TextDisabled("%d personagens, %d combos", static_cast<int>(g.guide.characters.size()), static_cast<int>(guide_total));
-		for (const kofc::Problem &p : g.guide.problems)
-			ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "kof-guia.txt, linha %d: %s", p.line, p.message.c_str());
-	} else {
-		ImGui::TextDisabled("Combos do guia: coloque o kof-guia.txt nesta pasta para ver os combos do guia do KOF XV.");
-	}
-	if (!g.guide_error.empty()) ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "%s", g.guide_error.c_str());
-
-	ImGui::Separator();
-	changed |= ImGui::Checkbox(("Mostrar na tela (" + key_label(kofc::Action::ToggleVisible) + ")###vis").c_str(), &g.visible);
-	if (ImGui::Checkbox(("Estou do lado direito da tela (" + key_label(kofc::Action::Mirror) + ")###mirror").c_str(), &g.mirrored)) {
-		g.auto_side = false; // escolheu à mão
-		changed = true;
-	}
-	if (game_live() && g.auto_side) ImGui::TextDisabled("O lado está no automático (seção Dados da luta).");
-
-	// Modo memória
-	changed |= ImGui::Checkbox(("Modo memória (" + key_label(kofc::Action::ToggleMemory) + ")###memory").c_str(), &g.memory);
-	if (g.memory) {
-		ImGui::TextDisabled("Leia o combo. Ao começar, a caixa some; ela volta quando você termina, certo ou errado.");
-		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
-		changed |= ImGui::SliderInt("Some depois de quantos golpes###memafter", &g.memory_after, 1, 3, "%d", 0);
-		if (g.mapping.entries.empty()) ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "Precisa dos botões configurados (seção Controle).");
-		if (!g.track) ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "Precisa da marcação dos passos ligada (seção Controle).");
+		ImGui::EndChild();
 	}
 
 	const kofc::LibraryCharacter *ch = current_character();
-	if (ImGui::BeginCombo(("Personagem (" + pair_label(kofc::Action::PrevCharacter, kofc::Action::NextCharacter) + ")###char").c_str(), ch != nullptr ? ch->name.c_str() : "-", 0)) {
+	if (ImGui::BeginCombo(("Personagem###char"), ch != nullptr ? ch->name.c_str() : "-", 0)) {
 		for (size_t i = 0; i < g.lib.size(); ++i) {
 			const bool selected = static_cast<int>(i) == g.character;
 			ImGui::PushID(static_cast<int>(i));
@@ -2834,9 +2897,10 @@ void on_settings(reshade::api::effect_runtime *rt)
 		}
 		ImGui::EndCombo();
 	}
+	help(("Atalho: " + pair_label(kofc::Action::PrevCharacter, kofc::Action::NextCharacter) + ". Com os dados da luta ligados, ele troca sozinho para o personagem que você está jogando.").c_str());
 	const std::vector<std::string> cats = current_categories();
 	const std::string cat = current_category_label();
-	if (ImGui::BeginCombo(("Categoria (" + pair_label(kofc::Action::PrevCategory, kofc::Action::NextCategory) + ")###cat").c_str(), cat.empty() ? "Todos" : cat.c_str(), 0)) {
+	if (ImGui::BeginCombo("Barras###cat", cat.empty() ? "Todos" : cat.c_str(), 0)) {
 		for (int k = 0; k <= static_cast<int>(cats.size()); ++k) {
 			const bool selected = k == g.category;
 			ImGui::PushID(k);
@@ -2850,14 +2914,15 @@ void on_settings(reshade::api::effect_runtime *rt)
 		}
 		ImGui::EndCombo();
 	}
+	help(("Quantas barras de especial o combo gasta. Atalho: " + pair_label(kofc::Action::PrevCategory, kofc::Action::NextCategory) + ".").c_str());
 	const kofc::LibraryCombo *entry = current_entry();
 	const kofc::Combo *co = entry != nullptr ? entry->combo : nullptr;
-	if (ImGui::BeginCombo(("Combo (" + pair_label(kofc::Action::PrevCombo, kofc::Action::NextCombo) + ")###combo").c_str(), co != nullptr ? co->name.c_str() : "-", 0)) {
+	if (ImGui::BeginCombo("Combo###combo", co != nullptr ? co->name.c_str() : "-", 0)) {
 		const std::vector<size_t> list = current_filtered();
 		for (size_t i = 0; ch != nullptr && i < list.size(); ++i) {
 			const kofc::LibraryCombo &e = ch->combos[list[i]];
 			const bool selected = static_cast<int>(i) == g.combo;
-			const std::string label = e.combo->name + (e.from_guide ? "  (guia)" : "");
+			const std::string label = (is_favorite(ch->name, *e.combo) ? "* " : "") + e.combo->name + (e.from_guide ? "" : "  (meu)");
 			ImGui::PushID(static_cast<int>(i));
 			if (ImGui::Selectable(label.c_str(), selected, 0, ImVec2(0, 0))) {
 				g.combo = static_cast<int>(i);
@@ -2868,22 +2933,42 @@ void on_settings(reshade::api::effect_runtime *rt)
 		}
 		ImGui::EndCombo();
 	}
-	// Opções das partes variáveis (início do combo etc.)
-	if (co != nullptr) {
+	help(("Atalho: " + pair_label(kofc::Action::PrevCombo, kofc::Action::NextCombo) + ". \"(meu)\" = combo que você escreveu; \"*\" = favorito.").c_str());
+
+	if (co != nullptr && ch != nullptr) {
+		// Favorito: vira a categoria "Favoritos" deste personagem
+		const bool fav = is_favorite(ch->name, *co);
+		if (ImGui::Button(fav ? "Tirar dos favoritos" : "Favoritar este combo", ImVec2(0, 0))) {
+			const std::string name = co->name, notation = co->notation, character = ch->name;
+			std::string keep_cat = current_category_label();
+			if (fav) g.favorites.erase(favorite_key(character, *co));
+			else g.favorites.insert(favorite_key(character, *co));
+			if (keep_cat == kFavorites && fav) keep_cat.clear(); // saiu dos favoritos: volta para "Todos"
+			select_by_names(character, keep_cat, name, notation, 0);
+			changed = true;
+		}
+		help("Os favoritos ficam juntos na categoria \"Favoritos\" de cada personagem, a primeira da lista de barras.");
+
+		// Opções das partes variáveis (início do combo etc.)
 		std::vector<int> &sel = variation_selection(co);
+		int with_choice = 0;
 		for (size_t v = 0; v < co->variations.size(); ++v) {
 			const kofc::Variation &var = co->variations[v];
 			ImGui::PushID(static_cast<int>(500 + v));
 			if (var.options.empty()) {
-				ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "%s: a fonte não confirma esta parte.", var.label.c_str());
-			} else if (ImGui::BeginCombo(var.label.c_str(), var.options[static_cast<size_t>(clamp_index(sel[v], static_cast<int>(var.options.size())))].notation.c_str(), 0)) {
-				for (size_t o = 0; o < var.options.size(); ++o) {
-					ImGui::PushID(static_cast<int>(o));
-					if (ImGui::Selectable(var.options[o].notation.c_str(), static_cast<int>(o) == sel[v], 0, ImVec2(0, 0))) sel[v] = static_cast<int>(o);
-					if (!var.options[o].note.empty()) ImGui::SetItemTooltip("%s", var.options[o].note.c_str());
-					ImGui::PopID();
+				ImGui::TextColored(kMenuWarn, "%s: a fonte não confirma esta parte.", var.label.c_str());
+			} else if (var.options.size() > 1) {
+				if (ImGui::BeginCombo(var.label.c_str(), var.options[static_cast<size_t>(clamp_index(sel[v], static_cast<int>(var.options.size())))].notation.c_str(), 0)) {
+					for (size_t o = 0; o < var.options.size(); ++o) {
+						ImGui::PushID(static_cast<int>(o));
+						if (ImGui::Selectable(var.options[o].notation.c_str(), static_cast<int>(o) == sel[v], 0, ImVec2(0, 0))) sel[v] = static_cast<int>(o);
+						if (!var.options[o].note.empty()) ImGui::SetItemTooltip("%s", var.options[o].note.c_str());
+						ImGui::PopID();
+					}
+					ImGui::EndCombo();
 				}
-				ImGui::EndCombo();
+				const std::string key = key_label(with_choice++ == 0 ? kofc::Action::NextOption : kofc::Action::NextOption2);
+				help(("O combo serve para mais de um começo. Escolha aqui ou troque com " + (key.empty() ? std::string("o atalho") : key) + ".").c_str());
 			}
 			ImGui::PopID();
 		}
@@ -2910,92 +2995,207 @@ void on_settings(reshade::api::effect_runtime *rt)
 		}
 	}
 
-	if (ImGui::CollapsingHeader("Dados da luta", ImGuiTreeNodeFlags_DefaultOpen)) {
-		ImGui::PushID("game");
-		changed |= draw_game_settings();
-		ImGui::PopID();
-	}
-
-	if (ImGui::CollapsingHeader("Adicionar e editar combos", ImGuiTreeNodeFlags_DefaultOpen)) {
-		ImGui::PushID("editor");
-		draw_editor();
-		ImGui::PopID();
-	}
-
-	if (ImGui::CollapsingHeader("Controle e histórico de comandos", ImGuiTreeNodeFlags_DefaultOpen)) {
-		ImGui::PushID("controls");
-		draw_controls_settings(rt);
-		ImGui::PopID();
-	}
-
-	if (ImGui::CollapsingHeader("Aparência e posição", 0)) {
-		changed |= ImGui::SliderFloat("Tamanho", &g.scale, 0.4f, 3.0f, "%.1fx", 0);
-		changed |= ImGui::SliderFloat("Fundo (transparência)", &g.opacity, 0.0f, 1.0f, "%.2f", 0);
-		changed |= ImGui::SliderFloat("Posição horizontal (borda esquerda)", &g.pos_x, 0.0f, 1.0f, "%.2f", 0);
-		changed |= ImGui::SliderFloat("Posição vertical (borda de cima)", &g.pos_y, 0.0f, 1.0f, "%.2f", 0);
-		ImGui::TextDisabled("A caixa fica presa pelo canto de cima à esquerda e cresce para a direita e para baixo.");
-		changed |= ImGui::Checkbox("Caixa compacta (só o combo, os passos e a situação)", &g.compact);
-
-		// Fonte: o addon não pode trocar a fonte do ReShade sozinho (o ReShade grava a dele ao fechar),
-		// então mostra o caminho da Lato que vem no pacote para a pessoa colar em Settings > Font.
-		ImGui::Separator();
-		ImGui::TextUnformatted("Letra mais bonita (opcional)");
-		const std::wstring font = lato_path();
-		const std::string current_font = reshade_font();
-		if (!g.font_pending.empty()) {
-			ImGui::TextWrapped("A Lato foi configurada agora. Ela aparece a partir da próxima vez que você abrir o jogo.");
-		} else if (!current_font.empty() && current_font == to_utf8(font)) {
-			ImGui::TextWrapped("Usando a Lato, que vem com o mod. Para voltar à letra padrão, apague o campo Font na aba Settings do ReShade.");
-		} else if (GetFileAttributesW(font.c_str()) == INVALID_FILE_ATTRIBUTES) {
-			ImGui::TextDisabled("Coloque o arquivo Lato-Medium.ttf (vem no pacote do mod) na pasta do jogo, junto do kof_combos.addon64.");
-		} else {
-			const std::string font_utf8 = to_utf8(font);
-			ImGui::TextWrapped("A letra padrão do ReShade fica quadrada em tamanho grande. Para usar a Lato, que vem com o mod:");
-			ImGui::TextWrapped("1. Clique em \"Copiar o caminho da fonte\".");
-			ImGui::TextWrapped("2. Na aba Settings (Configurações) do ReShade, ache o campo Font, apague o que tiver nele e cole (Ctrl+V).");
-			ImGui::TextWrapped("3. Aperte Enter. A letra muda na hora, no menu e na caixa.");
-			if (ImGui::Button("Copiar o caminho da fonte", ImVec2(0, 0))) ImGui::SetClipboardText(font_utf8.c_str());
-			ImGui::SameLine(0.0f, -1.0f);
-			ImGui::TextDisabled("%s", font_utf8.c_str());
-		}
-	}
-
-	// Atalhos: trocar, limpar, voltar ao padrão
-	if (ImGui::CollapsingHeader("Atalhos", 0)) {
-		const ImVec4 warn(1.0f, 0.5f, 0.5f, 1.0f), accent(1.0f, 0.77f, 0.25f, 1.0f);
-		if (g.capturing_key >= 0)
-			ImGui::TextColored(accent, "Aperte a nova tecla para \"%s\" (pode segurar Ctrl, Shift ou Alt). Esc cancela.",
-				kofc::action_info(static_cast<kofc::Action>(g.capturing_key)).label);
-		for (int a = 0; a < kofc::kActionCount; ++a) {
-			const kofc::ActionInfo &info = kofc::action_info(static_cast<kofc::Action>(a));
-			const std::string label = key_label(static_cast<kofc::Action>(a));
-			ImGui::PushID(1000 + a);
-			ImGui::TextUnformatted(info.label);
-			ImGui::SameLine(ImGui::GetFontSize() * 17.0f, -1.0f);
-			if (g.capturing_key == a) ImGui::TextColored(accent, "aperte a tecla...");
-			else ImGui::TextUnformatted(label.empty() ? "nenhum" : label.c_str());
-			ImGui::SameLine(ImGui::GetFontSize() * 26.0f, -1.0f);
-			if (ImGui::SmallButton("Trocar")) g.capturing_key = a;
-			ImGui::SameLine(0.0f, -1.0f);
-			if (ImGui::SmallButton("Limpar")) { g.keys[a] = {}; save_config(); }
-			// Conflitos: outro atalho igual, ou tecla do próprio ReShade
-			if (!g.keys[a].empty()) {
-				for (int b = 0; b < kofc::kActionCount; ++b)
-					if (b != a && g.keys[b] == g.keys[a])
-						ImGui::TextColored(warn, "   Igual a \"%s\": troque um dos dois.", kofc::action_info(static_cast<kofc::Action>(b)).label);
-				if (g.keys[a] == g.reshade_menu_key) ImGui::TextColored(warn, "   É a tecla que abre o menu do ReShade.");
-				if (g.keys[a] == g.reshade_shot_key) ImGui::TextColored(warn, "   É a tecla de captura de tela do ReShade.");
-			}
-			ImGui::PopID();
-		}
-		if (ImGui::Button("Restaurar os atalhos padrão", ImVec2(0, 0))) {
-			for (int a = 0; a < kofc::kActionCount; ++a) g.keys[a] = kofc::action_info(static_cast<kofc::Action>(a)).def;
-			g.capturing_key = -1;
+	ImGui::Spacing();
+	if (g.guide_found) {
+		size_t guide_total = 0;
+		for (const kofc::Character &c : g.guide.characters) guide_total += c.combos.size();
+		if (ImGui::Checkbox("Mostrar os combos do guia", &g.use_guide)) {
+			rebuild_library();
 			changed = true;
 		}
-		ImGui::TextDisabled("Os atalhos funcionam com o jogo em foco. Evite teclas que o jogo usa para lutar.");
+		ImGui::SameLine(0.0f, -1.0f);
+		ImGui::TextDisabled("%d personagens, %d combos", static_cast<int>(g.guide.characters.size()), static_cast<int>(guide_total));
+		for (const kofc::Problem &p : g.guide.problems)
+			ImGui::TextColored(kMenuWarn, "kof-guia.txt, linha %d: %s", p.line, p.message.c_str());
+	} else {
+		ImGui::TextDisabled("Combos do guia: coloque o kof-guia.txt na pasta do jogo para ver os mais de 5 mil combos do guia.");
+	}
+	if (!g.guide_error.empty()) ImGui::TextColored(kMenuWarn, "%s", g.guide_error.c_str());
+	return changed;
+}
+
+bool tab_training()
+{
+	bool changed = false;
+	ImGui::TextDisabled("O que a caixa mostra enquanto você treina.");
+	changed |= ImGui::Checkbox(("Mostrar a caixa na tela (" + key_label(kofc::Action::ToggleVisible) + ")###vis").c_str(), &g.visible);
+
+	changed |= ImGui::Checkbox("Marcar os passos do combo enquanto voc\xC3\xAA executa", &g.track);
+	help("Cada golpe vira um bloco: fica verde quando acerta, dourado no golpe da vez e vermelho onde o combo caiu. Precisa dos botões configurados (aba Controle).");
+	if (g.track) {
+		if (g.mapping.entries.empty()) ImGui::TextColored(kMenuWarn, "   Configure os botões na aba Controle para a marcação funcionar.");
+		if (g.tracker.attempts() > 0) {
+			std::string where;
+			const auto &drops = g.tracker.drops();
+			for (size_t k = 0; k < drops.size(); ++k)
+				if (drops[k] > 0) where += (where.empty() ? "" : ", ") + ("passo " + std::to_string(k + 1) + ": " + std::to_string(drops[k]) + "x");
+			ImGui::Text("   Neste combo: %d completo(s) de %d tentativa(s).", g.tracker.completions(), g.tracker.attempts());
+			if (!where.empty()) ImGui::Text("   Onde mais caiu: %s", where.c_str());
+			ImGui::SameLine(0.0f, -1.0f);
+			if (ImGui::SmallButton("Zerar contagem")) g.tracker.reset_counts();
+		}
 	}
 
+	changed |= ImGui::Checkbox(("Modo mem\xC3\xB3ria (" + key_label(kofc::Action::ToggleMemory) + ")###memory").c_str(), &g.memory);
+	help("Para decorar: leia o combo; quando você começa, a caixa some, e volta quando você termina, certo ou errado.");
+	if (g.memory) {
+		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
+		changed |= ImGui::SliderInt("   Some depois de quantos golpes###memafter", &g.memory_after, 1, 3, "%d", 0);
+		if (g.mapping.entries.empty()) ImGui::TextColored(kMenuWarn, "   Precisa dos botões configurados (aba Controle).");
+		if (!g.track) ImGui::TextColored(kMenuWarn, "   Precisa da marcação dos passos ligada (acima).");
+	}
+	changed |= ImGui::Checkbox("Caixa compacta (s\xC3\xB3 o combo, os passos e a situa\xC3\xA7\xC3\xA3o)###compact", &g.compact);
+	changed |= ImGui::Checkbox(("Mostrar o hist\xC3\xB3rico de comandos (" + key_label(kofc::Action::ToggleHistory) + ")###hist").c_str(), &g.show_history);
+	help("Mostra cada direção e botão que você aperta, com quantos quadros durou. Bom para achar onde o comando saiu errado.");
+	changed |= ImGui::Checkbox("Mostrar os atalhos no rodap\xC3\xA9 da caixa###hint", &g.show_hint);
+	return changed;
+}
+
+bool tab_appearance()
+{
+	bool changed = false;
+	ImGui::TextDisabled("Tamanho, transpar\xC3\xAAncia, lugar da caixa e a letra.");
+	changed |= ImGui::SliderFloat("Tamanho", &g.scale, 0.4f, 3.0f, "%.1fx", 0);
+	changed |= ImGui::SliderFloat("Fundo", &g.opacity, 0.0f, 1.0f, "%.2f", 0);
+	help("0 = fundo invisível, 1 = fundo escuro por inteiro.");
+	ImGui::Spacing();
+	ImGui::TextColored(kMenuGold, "Para mudar a caixa de lugar: com este menu aberto, clique nela na tela e arraste.");
+	ImGui::TextDisabled("Ela fica presa pelo canto de cima \xC3\xA0 esquerda e cresce para a direita e para baixo.");
+	if (ImGui::TreeNodeEx("Posi\xC3\xA7\xC3\xA3o exata", 0)) {
+		changed |= ImGui::SliderFloat("Da esquerda", &g.pos_x, 0.0f, 1.0f, "%.2f", 0);
+		changed |= ImGui::SliderFloat("De cima", &g.pos_y, 0.0f, 1.0f, "%.2f", 0);
+		ImGui::TreePop();
+	}
+
+	ImGui::Separator();
+	ImGui::TextUnformatted("Letra");
+	const std::wstring font = lato_path();
+	const std::string current_font = reshade_font();
+	if (!g.font_pending.empty()) {
+		ImGui::TextWrapped("A Lato foi configurada agora. Ela aparece a partir da pr\xC3\xB3xima vez que voc\xC3\xAA abrir o jogo.");
+	} else if (!current_font.empty() && current_font == to_utf8(font)) {
+		ImGui::TextColored(kMenuOk, "Usando a Lato, que vem com o mod.");
+		ImGui::TextDisabled("Para voltar \xC3\xA0 letra padr\xC3\xA3o, apague o campo Font na aba Settings do ReShade.");
+	} else if (GetFileAttributesW(font.c_str()) == INVALID_FILE_ATTRIBUTES) {
+		ImGui::TextDisabled("Coloque o arquivo Lato-Medium.ttf (vem no pacote do mod) na pasta do jogo, junto do kof_combos.addon64.");
+	} else {
+		const std::string font_utf8 = to_utf8(font);
+		ImGui::TextWrapped("Voc\xC3\xAA est\xC3\xA1 usando outra letra no ReShade. Para usar a Lato, que vem com o mod:");
+		ImGui::TextWrapped("1. Clique em \"Copiar o caminho da fonte\".");
+		ImGui::TextWrapped("2. Na aba Settings do ReShade, no campo Font, apague o que tiver e cole (Ctrl+V).");
+		ImGui::TextWrapped("3. Aperte Enter. A letra muda na hora.");
+		if (ImGui::Button("Copiar o caminho da fonte", ImVec2(0, 0))) ImGui::SetClipboardText(font_utf8.c_str());
+	}
+	return changed;
+}
+
+bool tab_my_combos()
+{
+	ImGui::TextDisabled("Escreva seus pr\xC3\xB3prios combos. Eles ficam no arquivo kof-combos.txt, na pasta do jogo.");
+	size_t total = 0;
+	for (const kofc::Character &c : g.file.characters) total += c.combos.size();
+	ImGui::Text("%d personagem(ns), %d combo(s) seus.", static_cast<int>(g.file.characters.size()), static_cast<int>(total));
+	ImGui::SameLine(0.0f, -1.0f);
+	if (ImGui::SmallButton("Abrir o arquivo")) ShellExecuteW(nullptr, L"open", g.path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+	ImGui::SameLine(0.0f, -1.0f);
+	if (ImGui::SmallButton("Abrir a pasta")) ShellExecuteW(nullptr, L"open", module_dir().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+	ImGui::SameLine(0.0f, -1.0f);
+	if (ImGui::SmallButton("Recarregar")) poll_file(true);
+	help("O arquivo recarrega sozinho quando você salva. Também dá para usar o editor-de-combos.html, que vem no pacote, para colar muitos combos de uma vez.");
+	if (!g.load_error.empty()) ImGui::TextColored(kMenuWarn, "%s", g.load_error.c_str());
+	for (const kofc::Problem &p : g.file.problems) ImGui::TextColored(kMenuWarn, "Linha %d: %s", p.line, p.message.c_str());
+	ImGui::Separator();
+	ImGui::PushID("editor");
+	draw_editor();
+	ImGui::PopID();
+	return false;
+}
+
+bool tab_shortcuts()
+{
+	bool changed = false;
+	ImGui::TextDisabled("Clique em Trocar e aperte a tecla nova (pode segurar Ctrl, Shift ou Alt).");
+	if (g.capturing_key >= 0)
+		ImGui::TextColored(kMenuGold, "Aperte a nova tecla para \"%s\". Esc cancela.", kofc::action_info(static_cast<kofc::Action>(g.capturing_key)).label);
+	for (int a = 0; a < kofc::kActionCount; ++a) {
+		const kofc::ActionInfo &info = kofc::action_info(static_cast<kofc::Action>(a));
+		const std::string label = key_label(static_cast<kofc::Action>(a));
+		ImGui::PushID(1000 + a);
+		ImGui::TextUnformatted(info.label);
+		ImGui::SameLine(ImGui::GetFontSize() * 17.0f, -1.0f);
+		if (g.capturing_key == a) ImGui::TextColored(kMenuGold, "aperte a tecla...");
+		else ImGui::TextUnformatted(label.empty() ? "nenhum" : label.c_str());
+		ImGui::SameLine(ImGui::GetFontSize() * 26.0f, -1.0f);
+		if (ImGui::SmallButton("Trocar")) g.capturing_key = a;
+		ImGui::SameLine(0.0f, -1.0f);
+		if (ImGui::SmallButton("Limpar")) { g.keys[a] = {}; save_config(); }
+		// Conflitos: outro atalho igual, ou tecla do próprio ReShade
+		if (!g.keys[a].empty()) {
+			for (int b = 0; b < kofc::kActionCount; ++b)
+				if (b != a && g.keys[b] == g.keys[a])
+					ImGui::TextColored(kMenuWarn, "   Igual a \"%s\": troque um dos dois.", kofc::action_info(static_cast<kofc::Action>(b)).label);
+			if (g.keys[a] == g.reshade_menu_key) ImGui::TextColored(kMenuWarn, "   \xC3\x89 a tecla que abre o menu do ReShade.");
+			if (g.keys[a] == g.reshade_shot_key) ImGui::TextColored(kMenuWarn, "   \xC3\x89 a tecla de captura de tela do ReShade.");
+		}
+		ImGui::PopID();
+	}
+	if (ImGui::Button("Voltar aos atalhos padr\xC3\xA3o", ImVec2(0, 0))) {
+		for (int a = 0; a < kofc::kActionCount; ++a) g.keys[a] = kofc::action_info(static_cast<kofc::Action>(a)).def;
+		g.capturing_key = -1;
+		changed = true;
+	}
+	ImGui::TextDisabled("Os atalhos funcionam com o jogo em foco. Evite teclas que o jogo usa para lutar.");
+	return changed;
+}
+
+void on_settings(reshade::api::effect_runtime *rt)
+{
+	g.settings_seen = GetTickCount64();
+	bool changed = false;
+	if (!g.load_error.empty() || !g.file.problems.empty())
+		ImGui::TextColored(kMenuWarn, "Tem um problema no kof-combos.txt: veja a aba Meus combos.");
+	if (ImGui::BeginTabBar("###kofc_tabs", 0)) {
+		if (ImGui::BeginTabItem("Combos", nullptr, 0)) {
+			changed |= tab_combos();
+			ImGui::EndTabItem();
+		}
+		if (ImGui::BeginTabItem("Treino", nullptr, 0)) {
+			changed |= tab_training();
+			ImGui::EndTabItem();
+		}
+		if (ImGui::BeginTabItem("Controle", nullptr, 0)) {
+			ImGui::TextDisabled("Quais bot\xC3\xB5" "es do seu controle ou teclado s\xC3\xA3o o A, B, C e D do jogo.");
+			ImGui::PushID("controls");
+			draw_controls_settings(rt);
+			ImGui::PopID();
+			ImGui::EndTabItem();
+		}
+		if (ImGui::BeginTabItem("Dados da luta", nullptr, 0)) {
+			ImGui::TextDisabled("O que o mod l\xC3\xAA do jogo: personagem, lado da tela e se o golpe acertou.");
+			if (ImGui::Checkbox(("Estou do lado direito da tela (" + key_label(kofc::Action::Mirror) + ")###mirror").c_str(), &g.mirrored)) {
+				g.auto_side = false; // escolheu à mão
+				changed = true;
+			}
+			help("Com o personagem do lado direito, as setas do combo viram. Com os dados da luta ligados, isso é automático.");
+			ImGui::PushID("game");
+			changed |= draw_game_settings();
+			ImGui::PopID();
+			ImGui::EndTabItem();
+		}
+		if (ImGui::BeginTabItem("Meus combos", nullptr, 0)) {
+			changed |= tab_my_combos();
+			ImGui::EndTabItem();
+		}
+		if (ImGui::BeginTabItem("Apar\xC3\xAAncia", nullptr, 0)) {
+			changed |= tab_appearance();
+			ImGui::EndTabItem();
+		}
+		if (ImGui::BeginTabItem("Atalhos", nullptr, 0)) {
+			changed |= tab_shortcuts();
+			ImGui::EndTabItem();
+		}
+		ImGui::EndTabBar();
+	}
 	if (changed) save_config();
 }
 
