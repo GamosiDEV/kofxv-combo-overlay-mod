@@ -589,6 +589,8 @@ Calibration cal;
 
 const char *kButtonNames[4] = {"A (soco fraco)", "B (chute fraco)", "C (soco forte)", "D (chute forte)"};
 const char *kDirNames[4] = {"CIMA", "BAIXO", "ESQUERDA", "DIREITA"};
+const char *kButtonWords[4] = {"Soco fraco", "Chute fraco", "Soco forte", "Chute forte"};
+const char *kDirWords[4] = {"Cima", "Baixo", "Esquerda", "Direita"};
 
 void start_calibration(std::vector<int> steps, uint8_t shortcut = 0)
 {
@@ -622,7 +624,7 @@ void update_calibration(reshade::api::effect_runtime *rt, const RawInput &raw)
 {
 	if (!cal.active) return;
 	if (rt->is_key_pressed(VK_ESCAPE)) {
-		finish_calibration("Configuração cancelada. Nada foi trocado no passo que faltava.", false);
+		finish_calibration("Configuração cancelada", false);
 		return;
 	}
 	if (cal.waiting_release) {
@@ -664,7 +666,7 @@ void update_calibration(reshade::api::effect_runtime *rt, const RawInput &raw)
 	cal.step++;
 	cal.waiting_release = true;
 	if (cal.step >= cal.steps.size())
-		finish_calibration("Pronto! Aperte os botões e confira as letras no histórico (dá para comparar com o button check do jogo).", true);
+		finish_calibration("Botões configurados", true);
 }
 
 // ---------------------------------------------------------------- atalhos
@@ -804,7 +806,6 @@ const ImU32 kWhite = IM_COL32(242, 239, 232, 255);
 const ImU32 kMuted = IM_COL32(174, 170, 162, 255);
 const ImU32 kAccent = IM_COL32(255, 196, 64, 255);
 const ImU32 kPill = IM_COL32(255, 255, 255, 36);
-const ImU32 kWarn = IM_COL32(255, 128, 128, 255);
 const ImU32 kInk = IM_COL32(28, 23, 25, 255);
 
 // Paleta da caixa (modelo escolhido pelo usuário)
@@ -1085,7 +1086,7 @@ struct HistoryCell {
 // Escolhe as linhas mais novas que cabem em max_w (a mais nova fica à direita).
 std::vector<HistoryCell> layout_history(float s, float max_w, float &total_w)
 {
-	const float arrow = s * 0.62f, btn = s * 0.52f, gap = s * 0.24f, tiny = s * 0.42f;
+	const float arrow = s * 0.62f, btn = s * 0.52f, gap = s * 0.16f, tiny = s * 0.42f, box = s * 0.14f;
 	std::vector<HistoryCell> cells;
 	total_w = 0.0f;
 	const auto &entries = g.history.entries();
@@ -1094,7 +1095,7 @@ std::vector<HistoryCell> layout_history(float s, float max_w, float &total_w)
 		for (int b = 0; b < 4; ++b) nbtn += (it->held >> b) & 1;
 		const int frames = kofc::frames_between(it->start_ms, it->end_ms);
 		HistoryCell c{&*it, 0.0f, frames > 99 ? "99+" : std::to_string(std::max(frames, 1))};
-		c.w = std::max(arrow + btn * static_cast<float>(nbtn), measure(c.frames.c_str(), tiny).x);
+		c.w = std::max(arrow + btn * static_cast<float>(nbtn), measure(c.frames.c_str(), tiny).x) + box * 2.0f;
 		const float add = c.w + (cells.empty() ? 0.0f : gap);
 		if (total_w + add > max_w) break;
 		total_w += add;
@@ -1104,21 +1105,31 @@ std::vector<HistoryCell> layout_history(float s, float max_w, float &total_w)
 	return cells;
 }
 
+float history_height(float s) { return s * 0.62f + s * 0.42f * 1.25f + s * 0.14f * 2.0f; }
+
 void draw_history(ImDrawList *dl, const std::vector<HistoryCell> &cells, ImVec2 origin, float s)
 {
-	const float arrow = s * 0.62f, btn = s * 0.52f, gap = s * 0.24f, tiny = s * 0.42f;
+	const float arrow = s * 0.62f, btn = s * 0.52f, gap = s * 0.16f, tiny = s * 0.42f, box = s * 0.14f;
 	float x = origin.x;
 	for (const HistoryCell &c : cells) {
-		const float cy = origin.y + arrow * 0.5f;
-		draw_arrow(dl, ImVec2(x + arrow * 0.5f, cy), arrow, c.entry->dir, kWhite);
-		float bx = x + arrow;
+		// Caixinha: comando em cima, duração embaixo
+		dl->AddRectFilled(ImVec2(x, origin.y), ImVec2(x + c.w, origin.y + history_height(s)), IM_COL32(37, 38, 44, 255), s * 0.1f, 0);
+		dl->AddRect(ImVec2(x, origin.y), ImVec2(x + c.w, origin.y + history_height(s)), IM_COL32(75, 76, 84, 255), s * 0.1f, 0, 1.0f);
+		int nbtn = 0;
+		for (int b = 0; b < 4; ++b) nbtn += (c.entry->held >> b) & 1;
+		const float content = arrow + btn * static_cast<float>(nbtn);
+		const float cx0 = x + (c.w - content) * 0.5f;
+		const float cy = origin.y + box + arrow * 0.5f;
+		draw_arrow(dl, ImVec2(cx0 + arrow * 0.5f, cy), arrow, c.entry->dir, pal::text);
+		float bx = cx0 + arrow;
 		for (int b = 0; b < 4; ++b) {
 			if (!((c.entry->held >> b) & 1)) continue;
 			// Botão que começou nesta linha: cor cheia; botão que só continuou seguro: apagado.
 			draw_button(dl, ImVec2(bx + btn * 0.5f, cy), btn, static_cast<char>('A' + b), !((c.entry->pressed >> b) & 1));
 			bx += btn;
 		}
-		draw_text(dl, ImVec2(x, origin.y + arrow + s * 0.04f), tiny, kMuted, c.frames);
+		const ImVec2 fm = measure(c.frames.c_str(), tiny);
+		draw_text(dl, ImVec2(x + (c.w - fm.x) * 0.5f, origin.y + box + arrow + s * 0.04f), tiny, IM_COL32(200, 197, 207, 255), c.frames);
 		x += c.w + gap;
 	}
 }
@@ -1165,31 +1176,70 @@ struct Row {
 	std::function<void(ImDrawList *, float x, float y, float inner_w)> draw;
 };
 
-void draw_rows(const std::vector<Row> &rows, float s, float pad, float W, float H)
+// Um cartão: linhas desenhadas dentro de um fundo escuro com borda (o principal tem a faixa dourada).
+struct Card {
+	std::vector<Row> rows;
+	bool accent = false;
+};
+
+ImVec2 card_size(const Card &c, float pad, float &inner_w)
 {
-	float inner_w = 0.0f, inner_h = 0.0f;
-	for (const Row &r : rows) {
+	inner_w = 0.0f;
+	float inner_h = 0.0f;
+	for (const Row &r : c.rows) {
 		inner_w = std::max(inner_w, r.w);
 		inner_h += r.gap + r.h;
 	}
-	if (rows.empty()) return;
-	const ImVec2 size(inner_w + pad * 2.0f, inner_h + pad * 2.0f);
-	// Preso pelo canto superior esquerdo: a caixa cresce para a direita e para baixo (e só volta se sair da tela).
-	const ImVec2 pos(std::clamp(g.pos_x * W, 0.0f, std::max(0.0f, W - size.x)), std::clamp(g.pos_y * H, 0.0f, std::max(0.0f, H - size.y)));
-	// Lista de fundo: fica atrás das janelas do ReShade quando o menu está aberto.
-	ImDrawList *dl = ImGui::GetBackgroundDrawList(nullptr);
-	// Cartão: fundo escuro, borda fina e a faixa dourada à esquerda
+	return ImVec2(inner_w + pad * 2.0f + (c.accent ? pad * 0.15f : 0.0f), inner_h + pad * 2.0f);
+}
+
+void draw_card(ImDrawList *dl, const Card &c, ImVec2 pos, ImVec2 size, float inner_w, float s, float pad)
+{
 	const ImVec2 end(pos.x + size.x, pos.y + size.y);
 	const float round = s * 0.22f;
 	const int alpha = static_cast<int>(std::clamp(g.opacity, 0.0f, 1.0f) * 255.0f);
 	dl->AddRectFilled(pos, end, (pal::bg & 0x00FFFFFFu) | (static_cast<ImU32>(alpha) << 24), round, 0);
 	dl->AddRect(pos, end, (pal::border & 0x00FFFFFFu) | (static_cast<ImU32>(std::min(255, alpha + 30)) << 24), round, 0, 1.0f);
-	dl->AddRectFilled(pos, ImVec2(pos.x + std::max(3.0f, s * 0.1f), end.y), pal::gold, round, ImDrawFlags_RoundCornersLeft);
+	if (c.accent) dl->AddRectFilled(pos, ImVec2(pos.x + std::max(3.0f, s * 0.1f), end.y), pal::gold, round, ImDrawFlags_RoundCornersLeft);
 	float y = pos.y + pad;
-	for (const Row &r : rows) {
+	const float x = pos.x + pad + (c.accent ? pad * 0.15f : 0.0f);
+	for (const Row &r : c.rows) {
 		y += r.gap;
-		r.draw(dl, pos.x + pad, y, inner_w);
+		r.draw(dl, x, y, inner_w);
 		y += r.h;
+	}
+}
+
+// O primeiro cartão fica preso pelo canto superior esquerdo (PanelLeft/PanelTop) e cresce para a direita e
+// para baixo; os outros vão embaixo dele, ou numa coluna ao lado quando não cabem na altura da tela.
+void draw_cards(const std::vector<Card> &cards, float s, float pad, float W, float H)
+{
+	// Lista de fundo: fica atrás das janelas do ReShade quando o menu está aberto.
+	ImDrawList *dl = ImGui::GetBackgroundDrawList(nullptr);
+	const float spacing = s * 0.3f;
+	bool first = true;
+	float top = 0.0f, x = 0.0f, y = 0.0f, col_w = 0.0f;
+	for (const Card &c : cards) {
+		if (c.rows.empty()) continue;
+		float inner_w = 0.0f;
+		const ImVec2 size = card_size(c, pad, inner_w);
+		ImVec2 pos;
+		if (first) {
+			pos = ImVec2(std::clamp(g.pos_x * W, 0.0f, std::max(0.0f, W - size.x)), std::clamp(g.pos_y * H, 0.0f, std::max(0.0f, H - size.y)));
+			top = pos.y;
+			x = pos.x;
+			first = false;
+		} else {
+			if (y + size.y > H) { // não cabe embaixo: coluna ao lado
+				x += col_w + spacing;
+				y = top;
+				col_w = 0.0f;
+			}
+			pos = ImVec2(std::clamp(x, 0.0f, std::max(0.0f, W - size.x)), std::clamp(y, 0.0f, std::max(0.0f, H - size.y)));
+		}
+		draw_card(dl, c, pos, size, inner_w, s, pad);
+		y = pos.y + size.y + spacing;
+		col_w = std::max(col_w, size.x);
 	}
 }
 
@@ -1238,39 +1288,6 @@ Row step_row(const std::string &instruction, const std::string &notation, const 
 		}
 	};
 	return r;
-}
-
-// Linhas do "Como executar", da dica e das notas (F4). Para quando passa de max_h.
-void add_details(std::vector<Row> &rows, const kofc::Combo &co, const ResolvedCombo &resolved, float s, float max_w, float gap, float max_h)
-{
-	const float font = s * 0.5f;
-	std::vector<Row> out;
-	out.push_back(text_row("Como executar", font, kAccent, max_w, gap));
-	if (!co.steps.empty() && co.variations.empty()) {
-		for (const kofc::ComboStep &st : co.steps) out.push_back(step_row(std::string(), st.notation, st.text, s, max_w, gap * 0.3f));
-	} else {
-		for (const kofc::HowToStep &st : kofc::how_to_steps(resolved.notation))
-			out.push_back(step_row(st.instruction, st.notation, std::string(), s, max_w, gap * 0.3f));
-	}
-	const std::vector<int> &sel = variation_selection(&co);
-	for (size_t v = 0; v < co.variations.size(); ++v) {
-		const auto &opts = co.variations[v].options;
-		if (opts.empty()) continue;
-		const auto &o = opts[static_cast<size_t>(clamp_index(v < sel.size() ? sel[v] : 0, static_cast<int>(opts.size())))];
-		if (!o.note.empty()) out.push_back(text_row(co.variations[v].label + ": " + o.note, font, kMuted, max_w, gap * 0.5f));
-	}
-	if (!co.tip.empty()) out.push_back(text_row("Dica: " + co.tip, font, kWhite, max_w, gap * 0.6f));
-	for (const std::string &n : co.notes) out.push_back(text_row("\xC2\xB7 " + n, font, kMuted, max_w, gap * 0.4f));
-
-	float used = 0.0f;
-	for (size_t i = 0; i < out.size(); ++i) {
-		if (used + out[i].gap + out[i].h > max_h && i > 0) {
-			rows.push_back(text_row("Continua no menu do ReShade (Home > Add-ons > KOF Combos).", font, kAccent, max_w, gap * 0.5f));
-			return;
-		}
-		used += out[i].gap + out[i].h;
-		rows.push_back(std::move(out[i]));
-	}
 }
 
 // ---------------------------------------------------------------- caixa nova (cartão com blocos por passo)
@@ -1509,6 +1526,132 @@ void finish_font()
 	}
 }
 
+// ---------------------------------------------------------------- cartão "Como executar" (F4)
+
+// Título à esquerda e um texto apagado à direita, na mesma linha
+Row title_row(const std::string &title, float font, const std::string &right, float right_font, float gap)
+{
+	const ImVec2 tm = measure_bold(title.c_str(), font), rm = measure(right.c_str(), right_font);
+	Row r;
+	r.gap = gap;
+	r.w = tm.x + (right.empty() ? 0.0f : font * 1.5f + rm.x);
+	r.h = tm.y;
+	r.draw = [=](ImDrawList *dl, float x, float y, float inner_w) {
+		draw_bold(dl, ImVec2(x, y), font, pal::text, title);
+		if (!right.empty()) draw_text(dl, ImVec2(x + inner_w - rm.x, y + (tm.y - rm.y) * 0.5f), right_font, pal::muted, right);
+	};
+	return r;
+}
+
+// "Comece com" -> "Comece" (a lista mostra o comando ao lado)
+std::string short_instruction(const std::string &instruction)
+{
+	for (const char *suffix : {" com", " em", ", fa\xC3\xA7" "a"}) {
+		const std::string sfx = suffix;
+		if (instruction.size() > sfx.size() && instruction.compare(instruction.size() - sfx.size(), sfx.size(), sfx) == 0)
+			return instruction.substr(0, instruction.size() - sfx.size());
+	}
+	return instruction;
+}
+
+void add_guide_rows(std::vector<Row> &rows, const kofc::LibraryCombo &entry, const ResolvedCombo &resolved, float s, float max_w, float max_h)
+{
+	const kofc::Combo &co = *entry.combo;
+	const float font = s * 0.48f, small_font = s * 0.42f, cs = s * 0.62f, gap = s * 0.25f;
+	std::vector<Row> out;
+	const std::string close_key = key_label(kofc::Action::ToggleDetails);
+	out.push_back(title_row("Como executar", s * 0.66f, close_key.empty() ? std::string() : close_key + " fecha", small_font, 0.0f));
+
+	// 5 de 15 · Sem barra · Qualquer posição · Dano de referência 194 · Início 1 de 2
+	std::string meta;
+	auto add = [&](const std::string &part) {
+		if (!part.empty()) meta += (meta.empty() ? "" : "  \xC2\xB7  ") + part;
+	};
+	const size_t total = current_filtered().size();
+	if (total > 0) add(std::to_string(clamp_index(g.combo, static_cast<int>(total)) + 1) + " de " + std::to_string(total));
+	if (co.cost >= 0.0 || !co.kind.empty()) add(kofc::category_of(co));
+	add(co.position);
+	if (!co.damage.empty()) add("Dano de refer\xC3\xAAncia " + co.damage);
+	const std::vector<int> &sel = variation_selection(&co);
+	for (size_t v = 0; v < co.variations.size(); ++v)
+		if (co.variations[v].options.size() > 1)
+			add(co.variations[v].label + " " + std::to_string(clamp_index(v < sel.size() ? sel[v] : 0, static_cast<int>(co.variations[v].options.size())) + 1) +
+				" de " + std::to_string(co.variations[v].options.size()));
+	if (!meta.empty()) out.push_back(text_row(meta, small_font, IM_COL32(204, 200, 210, 255), max_w, gap * 0.6f));
+
+	// A sequência: número | comando | o que fazer
+	const std::vector<kofc::Step> steps = kofc::build_steps(resolved.tokens);
+	const std::vector<Chip> chips = build_chips(resolved.tokens, steps, cs, g.mirrored);
+	const bool guide_text = !co.steps.empty() && co.variations.empty() && co.steps.size() == steps.size();
+	bool cancel_or_link = false;
+	float cmd_col = 0.0f;
+	for (const Chip &c : chips)
+		if (c.step) cmd_col = std::max(cmd_col, pieces_width(c.pieces));
+	cmd_col = std::min(cmd_col, max_w * 0.55f);
+	const float num_col = measure("10", small_font).x + s * 0.25f;
+	bool first_item = true;
+	for (const Chip &c : chips) {
+		if (!c.step) continue;
+		std::string label = guide_text ? co.steps[static_cast<size_t>(c.index)].text : std::string();
+		if (label.empty()) label = short_instruction(c.instruction);
+		cancel_or_link = cancel_or_link || c.instruction.rfind("Cancele", 0) == 0 || c.instruction.rfind("Ligue", 0) == 0;
+		const std::string num = std::to_string(c.index + 1);
+		auto pieces = std::make_shared<std::vector<Piece>>(c.pieces);
+		const float text_x = num_col + cmd_col + s * 0.35f;
+		const float text_w = std::max(max_w - text_x, s * 4.0f);
+		const ImVec2 lm = measure_wrapped(label.c_str(), font, text_w);
+		Row r;
+		r.gap = first_item ? gap * 0.7f : 0.0f;
+		r.w = text_x + lm.x;
+		r.h = std::max(cs * 1.12f, lm.y) + s * 0.22f;
+		r.draw = [=](ImDrawList *dl, float x, float y, float inner_w) {
+			const float cy = y + (r.h - s * 0.22f) * 0.5f;
+			const ImVec2 nm = measure(num.c_str(), small_font);
+			draw_text(dl, ImVec2(x, cy - nm.y * 0.5f), small_font, IM_COL32(199, 197, 205, 255), num);
+			const std::vector<Group> one{*pieces};
+			draw_pieces(dl, one, ImVec2(x + num_col, cy - cs * 0.56f), cs);
+			draw_text(dl, ImVec2(x + text_x, cy - lm.y * 0.5f), font, pal::text, label, x + text_x + text_w);
+			dl->AddLine(ImVec2(x, y + r.h - 1.0f), ImVec2(x + inner_w, y + r.h - 1.0f), IM_COL32(56, 57, 64, 255), 1.0f);
+		};
+		out.push_back(std::move(r));
+		first_item = false;
+	}
+	if (first_item) { // sem golpes reconhecidos: o passo a passo pelos conectores
+		for (const kofc::HowToStep &st : kofc::how_to_steps(resolved.notation))
+			out.push_back(step_row(st.instruction, st.notation, std::string(), s, max_w, gap * 0.3f));
+	}
+	out.push_back(text_row("Nota\xC3\xA7\xC3\xA3o: " + resolved.notation, small_font, pal::muted, max_w, gap * 0.6f));
+	if (cancel_or_link)
+		out.push_back(text_row("\"Cancele\" pede o pr\xC3\xB3ximo comando durante o golpe anterior. \"Ligue\" pede o comando logo depois que o seu personagem se recuperar.",
+			small_font, pal::muted, max_w, gap * 0.4f));
+
+	// Notas do combo: opção de início escolhida, dica e notas
+	std::vector<std::string> notes;
+	for (size_t v = 0; v < co.variations.size(); ++v) {
+		const auto &opts = co.variations[v].options;
+		if (opts.empty()) continue;
+		const auto &o = opts[static_cast<size_t>(clamp_index(v < sel.size() ? sel[v] : 0, static_cast<int>(opts.size())))];
+		if (!o.note.empty()) notes.push_back(co.variations[v].label + ": " + o.note);
+	}
+	if (!co.tip.empty()) notes.push_back("Dica: " + co.tip);
+	for (const std::string &n : co.notes) notes.push_back(n);
+	if (!co.note.empty() && co.note != co.tip) notes.push_back(co.note);
+	if (!notes.empty()) {
+		out.push_back(title_row("Notas do combo", s * 0.52f, std::string(), small_font, gap * 0.9f));
+		for (const std::string &n : notes) out.push_back(text_row("\xC2\xB7 " + n, font, IM_COL32(209, 207, 216, 255), max_w, gap * 0.35f));
+	}
+
+	float used = 0.0f;
+	for (size_t i = 0; i < out.size(); ++i) {
+		if (used + out[i].gap + out[i].h > max_h && i > 1) {
+			rows.push_back(text_row("Continua no menu do ReShade (Home > Add-ons > KOF Combos).", small_font, pal::gold, max_w, gap * 0.5f));
+			return;
+		}
+		used += out[i].gap + out[i].h;
+		rows.push_back(std::move(out[i]));
+	}
+}
+
 // ---------------------------------------------------------------- dados da luta
 
 bool game_live() { return g.game_data && g.game.supported && g.game.in_battle; }
@@ -1670,11 +1813,10 @@ void on_overlay(reshade::api::effect_runtime *rt)
 
 	const float s = std::max(14.0f, H * 0.032f) * g.scale; // altura de uma seta/botão
 	const float pad = s * 0.45f;
-	const float small = s * 0.58f;
 	const float tiny = s * 0.45f;
 	const float max_body = std::max(W * 0.6f, s * 6.0f);
 	const float gap = s * 0.25f;
-	std::vector<Row> rows;
+	std::vector<Row> rows, guide_rows;
 
 	if (g.visible && !memory_hidden) {
 		const float hdr = s * 0.42f;     // cabeçalho e dados
@@ -1900,12 +2042,8 @@ void on_overlay(reshade::api::effect_runtime *rt)
 				}
 			}
 
-			if (!g.compact && !co->note.empty()) rows.push_back(text_row(co->note, body_font * 0.9f, pal::muted, max_body, gap * 0.6f));
-			if (g.show_details) {
-				float used = 0.0f;
-				for (const Row &r : rows) used += r.gap + r.h;
-				add_details(rows, *co, resolved, s, max_body, gap, std::max(H * 0.85f - used - pad * 2.0f, s * 2.0f));
-			}
+			if (!g.compact && !g.show_details && !co->note.empty()) rows.push_back(text_row(co->note, body_font * 0.9f, pal::muted, max_body, gap * 0.6f));
+			if (g.show_details) add_guide_rows(guide_rows, *entry, resolved, s, std::min(max_body, std::max(W * 0.42f, s * 14.0f)), H * 0.8f);
 		} else {
 			const std::string message = ch != nullptr ? "Nenhum combo nesta categoria." :
 				"Nenhum combo ainda. Abra o menu do ReShade (Home) > Add-ons > KOF Combos e adicione um.";
@@ -1928,35 +2066,82 @@ void on_overlay(reshade::api::effect_runtime *rt)
 			rows.push_back(text_row("Modo mem\xC3\xB3ria precisa dos bot\xC3\xB5" "es configurados (" + key_label(kofc::Action::Calibrate) + ").", body_font, pal::bad, max_body, gap * 0.5f));
 	}
 
-	// Calibração, avisos do controle e histórico de comandos
+	// Cartão do controle: configuração dos botões, avisos e histórico de comandos
 	std::vector<Row> inputs;
+	const float cf = s * 0.48f, cf_small = s * 0.42f;
 	if (cal.active) {
-		inputs.push_back(text_row(calibration_prompt(), s * 0.7f, kAccent, max_body, 0.0f));
-		inputs.push_back(text_row("Esc cancela. Dica: faça isto na tela de configuração de botões do jogo, que mostra qual botão é qual.", small, kMuted, max_body, gap * 0.5f));
+		const int st = cal.steps[cal.step];
+		inputs.push_back(title_row("Configurar bot\xC3\xB5" "es", s * 0.62f,
+			cal.steps.size() > 1 ? "Passo " + std::to_string(cal.step + 1) + " de " + std::to_string(cal.steps.size()) : std::string(), cf_small, 0.0f));
+		// O que apertar agora: bolinha do botão + nome do golpe, ou a seta da direção
+		std::string what, help;
+		char letter = 0, dir = 0;
+		if (st < 4) {
+			letter = static_cast<char>('A' + st);
+			what = kButtonWords[st];
+			help = "Aperte o bot\xC3\xA3o que faz esse golpe no jogo.";
+		} else if (st < 20) {
+			dir = "8246"[st - 10];
+			what = std::string("Dire\xC3\xA7\xC3\xA3o: ") + kDirWords[st - 10];
+			help = "Aperte a tecla do teclado que voc\xC3\xAA usa para essa dire\xC3\xA7\xC3\xA3o.";
+		} else {
+			what = "Atalho para " + kofc::buttons_to_string(cal.shortcut);
+			help = "Aperte o bot\xC3\xA3o do controle ou a tecla que deve valer como esses bot\xC3\xB5" "es juntos.";
+		}
+		{
+			const float bf = s * 0.62f;
+			const ImVec2 wm = measure_bold(what.c_str(), bf);
+			const float icon = (letter || dir) ? s * 0.75f : 0.0f;
+			Row r;
+			r.gap = s * 0.25f;
+			r.w = icon + (icon > 0.0f ? s * 0.25f : 0.0f) + wm.x;
+			r.h = std::max(wm.y, icon);
+			r.draw = [=](ImDrawList *dl, float x, float y, float) {
+				const ImVec2 c(x + icon * 0.5f, y + r.h * 0.5f);
+				if (letter) draw_button(dl, c, icon, letter);
+				else if (dir) draw_arrow(dl, c, icon, dir, pal::text);
+				draw_bold(dl, ImVec2(x + icon + (icon > 0.0f ? s * 0.25f : 0.0f), y + (r.h - wm.y) * 0.5f), bf, pal::text, what);
+			};
+			inputs.push_back(std::move(r));
+		}
+		inputs.push_back(text_row(help, cf, IM_COL32(220, 218, 226, 255), max_body, s * 0.2f));
+		inputs.push_back(text_row("Esc cancela. Dica: fa\xC3\xA7" "a isto na tela de configura\xC3\xA7\xC3\xA3o de bot\xC3\xB5" "es do jogo, que mostra qual bot\xC3\xA3o \xC3\xA9 qual.", cf_small, pal::muted, max_body, s * 0.15f));
 	} else if (show_done) {
-		inputs.push_back(text_row(cal.done_message, s * 0.7f, cal.done_ok ? IM_COL32(83, 208, 140, 255) : kWarn, max_body, 0.0f));
+		const bool ok = cal.done_ok;
+		const std::string head = cal.done_message;
+		const float bf = s * 0.6f;
+		const ImVec2 hm = measure_bold(head.c_str(), bf);
+		Row r;
+		r.w = (ok ? bf * 1.2f : 0.0f) + hm.x;
+		r.h = hm.y;
+		r.draw = [=](ImDrawList *dl, float x, float y, float) {
+			if (ok) draw_check(dl, ImVec2(x + bf * 0.4f, y + hm.y * 0.5f), bf * 0.8f, pal::ok);
+			draw_bold(dl, ImVec2(x + (ok ? bf * 1.2f : 0.0f), y), bf, ok ? pal::ok : pal::bad, head);
+		};
+		inputs.push_back(std::move(r));
+		if (!ok) inputs.push_back(text_row("Os bot\xC3\xB5" "es que voc\xC3\xAA j\xC3\xA1 tinha apertado ficaram configurados; os outros n\xC3\xA3o mudaram.", cf, IM_COL32(220, 218, 226, 255), max_body, s * 0.2f));
+		if (ok) inputs.push_back(text_row("Teste A, B, C e D: as letras aparecem no hist\xC3\xB3rico abaixo (d\xC3\xA1 para comparar com o button check do jogo).", cf, IM_COL32(220, 218, 226, 255), max_body, s * 0.2f));
 	} else if (g.show_history && xpad.tried_load && !xpad.get_state) {
-		inputs.push_back(text_row("Não consegui carregar o XInput: só o teclado funciona.", small, kWarn, max_body, 0.0f));
+		inputs.push_back(text_row("N\xC3\xA3o consegui carregar o XInput: s\xC3\xB3 o teclado funciona.", cf, pal::bad, max_body, 0.0f));
 	} else if (g.show_history && xpad.index < 0 && !g.kbd.configured()) {
-		inputs.push_back(text_row("Nenhum controle encontrado (XInput). No teclado, configure as direções no menu (Home > Add-ons).", small, kWarn, max_body, 0.0f));
+		inputs.push_back(text_row("Nenhum controle encontrado (XInput). No teclado, configure as dire\xC3\xA7\xC3\xB5" "es no menu (Home > Add-ons).", cf, pal::bad, max_body, 0.0f));
 	} else if (g.mapping.entries.empty()) {
-		inputs.push_back(text_row("Botões não configurados: aperte " + key_label(kofc::Action::Calibrate) + " para configurar.", small, kWarn, max_body, 0.0f));
+		inputs.push_back(text_row("Bot\xC3\xB5" "es n\xC3\xA3o configurados: aperte " + key_label(kofc::Action::Calibrate) + " para configurar.", cf, pal::bad, max_body, 0.0f));
 	}
 	if (show_inputs) {
 		float hist_w = 0.0f;
 		auto cells = std::make_shared<std::vector<HistoryCell>>(layout_history(s, max_body, hist_w));
+		inputs.push_back(title_row("Hist\xC3\xB3rico", s * 0.55f, "Dura\xC3\xA7\xC3\xA3o em quadros", cf_small, inputs.empty() ? 0.0f : s * 0.45f));
 		if (!cells->empty()) {
 			Row r;
 			r.w = hist_w;
-			r.h = s * 0.62f + s * 0.42f * 1.2f;
-			r.gap = inputs.empty() ? 0.0f : gap * 0.5f;
+			r.h = history_height(s);
+			r.gap = s * 0.2f;
 			r.draw = [cells, s](ImDrawList *dl, float x, float y, float) { draw_history(dl, *cells, ImVec2(x, y), s); };
 			inputs.push_back(std::move(r));
+		} else {
+			inputs.push_back(text_row("Aperte uma dire\xC3\xA7\xC3\xA3o ou um bot\xC3\xA3o.", cf_small, pal::muted, max_body, s * 0.2f));
 		}
-	}
-	if (!inputs.empty()) {
-		if (!rows.empty()) rows.push_back(separator_row(gap));
-		for (Row &r : inputs) rows.push_back(std::move(r));
 	}
 
 	// Todos os atalhos (os que você configurou), para não se perder
@@ -1976,7 +2161,12 @@ void on_overlay(reshade::api::effect_runtime *rt)
 			{key_label(A::Mirror), "lado"}, {key_label(A::ToggleHistory), "comandos"}, {key_label(A::Calibrate), "botões"},
 			{kofc::hotkey_label(g.reshade_menu_key, key_name(g.reshade_menu_key.vk)), "menu"}}), tiny, kMuted, max_body, gap * 0.2f));
 	}
-	draw_rows(rows, s, pad, W, H);
+	std::vector<Card> cards(3);
+	cards[0].rows = std::move(rows);
+	cards[0].accent = true;
+	cards[1].rows = std::move(guide_rows);
+	cards[2].rows = std::move(inputs);
+	draw_cards(cards, s, pad, W, H);
 }
 
 // ---------------------------------------------------------------- editor de combos (dentro do menu do ReShade)
@@ -2417,7 +2607,7 @@ void draw_controls_settings(reshade::api::effect_runtime *rt)
 	if (cal.active) {
 		ImGui::TextColored(accent, "%s", calibration_prompt().c_str());
 		ImGui::TextDisabled("Esc cancela.");
-		if (ImGui::Button("Cancelar configuração", ImVec2(0, 0))) finish_calibration("Configuração cancelada.", false);
+		if (ImGui::Button("Cancelar configuração", ImVec2(0, 0))) finish_calibration("Configuração cancelada", false);
 	} else {
 		if (ImGui::Button(("Configurar botões A, B, C e D (" + key_label(kofc::Action::Calibrate) + ")###cal").c_str(), ImVec2(0, 0))) start_calibration({0, 1, 2, 3});
 		ImGui::TextDisabled("Dica: abra a configuração de botões do KOF XV, que mostra qual botão é qual, e faça isto por cima dela.");
