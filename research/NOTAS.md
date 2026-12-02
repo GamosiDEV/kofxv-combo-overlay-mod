@@ -49,9 +49,8 @@ Conclusão: **dá para saber se o golpe acertou, o personagem de cada lado e o l
 2. **Tudo no addon:** o addon acha sozinho os objetos da Unreal (como o UE4SS faz, por padrões de bytes do executável) e chama essas funções. A instalação continua a mesma, mas dá mais trabalho: as funções precisam rodar na thread do jogo, e o ReShade desenha em outra, então é preciso um gancho.
 3. **Ler direto a memória da luta:** desmontar as funções nativas (`execGetCombo`...) para achar onde a SNK guarda os valores e só ler a memória. Sem gancho, mas mais frágil a atualizações do jogo.
 
-## Próximas perguntas
+## O que ainda está em aberto
 
-- `GetCombo` bate com o contador da tela? Conta acerto e não conta defesa?
-- `GetCharacterID` muda ao trocar de personagem? Quais IDs têm os DLCs?
-- `GetPlayerActorLocation` permite saber o lado (e trocar as setas sozinho)?
-- Como levar esses dados para o addon do ReShade sem obrigar o jogador a instalar o UE4SS? (Opções: um mod de UE4SS que escreve num arquivo ou memória compartilhada; ou o próprio addon achar e chamar essas funções, como o UE4SS faz.)
+- `IsCounterDamaged`, `IsPunish`, `IsGuardCrash`: falta um teste dirigido, com contra-ataque ligado no treino.
+- Nomes dos DLCs (`D01`…`D23`): só mapear o que for visto no jogo.
+- Escolher como levar os dados ao overlay (opções acima).
