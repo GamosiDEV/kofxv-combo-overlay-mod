@@ -131,7 +131,9 @@ Antigo próximo passo: o usuário testa no Treino (acerto, defesa, combo que cai
 - v0.1.0 (2026-12-02): overlay, guia, editor, marcação pelos comandos, modo memória, atalhos.
 - v0.2.0 (2026-12-02, commit `3268299`): dados da luta (acerto, lado e personagem automáticos). Publicada a pedido do usuário ("Publica agora") antes de testar no jogo a correção da reserva (`ce1d328`). Zip público conferido.
 
-Pendências: testar no jogo a reserva do hit adiantado (o "saiu" deve mostrar 4+ hits no 1º combo do Shun'ei); conferir os outros 30 códigos do elenco base; nomes dos DLCs; teste no Windows.
+Teste da reserva (2026-12-02, build `ce1d328`): 8 de 11 e 1 de 3 no 1º combo do Shun'ei; a maioria dos "saiu" com 4 hits, alguns com 3 (repetindo o A, o overlay fica um passo à frente e completa no 3º hit, poucos quadros antes do 4º; aceito, porque segurar o passo seguinte até o hit do anterior criaria vermelhos falsos quando o jogo guarda o botão). Quedas registradas pareciam reais (passo 1 "não acertou", passo 4 "hits voltaram a 0").
+
+Pendências: conferir os outros 30 códigos do elenco base; nomes dos DLCs; teste no Windows.
 
 ## Lembretes
 
