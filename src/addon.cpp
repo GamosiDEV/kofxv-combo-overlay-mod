@@ -1,0 +1,1042 @@
+// KOF Combos: addon do ReShade que mostra na tela os combos escritos em kof-combos.txt.
+//
+// Desenha pelo próprio ReShade (Dear ImGui), então funciona igual no Windows e no Linux com Proton,
+// inclusive em tela cheia. Não lê nem altera a memória do jogo.
+
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#define ImTextureID ImU64
+#include <imgui.h>
+#include <reshade.hpp>
+
+#include <windows.h>
+#include <shellapi.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "combofile.hpp"
+
+extern "C" __declspec(dllexport) const char *NAME = "KOF Combos";
+extern "C" __declspec(dllexport) const char *DESCRIPTION =
+	"Mostra na tela os combos que você escreveu em kof-combos.txt, para consultar durante o treino. "
+	"F5 mostra/esconde, F6/F7 troca o combo, Shift+F6/F7 troca o personagem, F8 troca o lado.";
+
+namespace {
+
+const char kTemplate[] =
+#include "template_combos.inc"
+	;
+
+const char *kSection = "KOF_COMBOS";
+
+struct State {
+	std::wstring path;
+	std::string path_utf8;
+	bool have_write_time = false;
+	FILETIME write_time{};
+	ULONGLONG last_check = 0;
+	bool template_written = false;
+	std::string load_error; // problema ao abrir o arquivo (não de conteúdo)
+
+	kofc::ComboFile file;
+	int character = 0;
+	int combo = 0;
+	std::string wanted_character; // nome salvo na configuração, aplicado depois de carregar o arquivo
+	int wanted_combo = 0;
+
+	bool config_loaded = false;
+	bool visible = true;
+	bool mirrored = false;
+	float scale = 1.0f;
+	float opacity = 0.70f;
+	float pos_x = 0.5f;
+	float pos_y = 0.70f;
+};
+
+HMODULE g_module = nullptr;
+State g;
+
+// ---------------------------------------------------------------- utilidades
+
+std::string to_utf8(const std::wstring &w)
+{
+	if (w.empty()) return {};
+	const int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
+	std::string out(static_cast<size_t>(n), '\0');
+	WideCharToMultiByte(CP_UTF8, 0, w.c_str(), static_cast<int>(w.size()), out.data(), n, nullptr, nullptr);
+	return out;
+}
+
+std::wstring module_dir()
+{
+	wchar_t buf[MAX_PATH * 4];
+	const DWORD n = GetModuleFileNameW(g_module, buf, static_cast<DWORD>(std::size(buf)));
+	std::wstring p(buf, n);
+	const size_t slash = p.find_last_of(L"\\/");
+	return slash == std::wstring::npos ? std::wstring() : p.substr(0, slash + 1);
+}
+
+bool read_file(const std::wstring &path, std::string &out)
+{
+	FILE *f = _wfopen(path.c_str(), L"rb");
+	if (f == nullptr) return false;
+	out.clear();
+	char buf[4096];
+	size_t n;
+	while ((n = fread(buf, 1, sizeof(buf), f)) > 0) out.append(buf, n);
+	fclose(f);
+	return true;
+}
+
+int clamp_index(int i, int count) { return count <= 0 ? 0 : std::clamp(i, 0, count - 1); }
+
+const kofc::Character *current_character()
+{
+	if (g.file.characters.empty()) return nullptr;
+	return &g.file.characters[static_cast<size_t>(clamp_index(g.character, static_cast<int>(g.file.characters.size())))];
+}
+
+const kofc::Combo *current_combo()
+{
+	const kofc::Character *c = current_character();
+	if (c == nullptr || c->combos.empty()) return nullptr;
+	return &c->combos[static_cast<size_t>(clamp_index(g.combo, static_cast<int>(c->combos.size())))];
+}
+
+// ---------------------------------------------------------------- configuração (ReShade.ini)
+
+void save_config()
+{
+	reshade::set_config_value(nullptr, kSection, "Visible", g.visible);
+	reshade::set_config_value(nullptr, kSection, "RightSide", g.mirrored);
+	reshade::set_config_value(nullptr, kSection, "Scale", g.scale);
+	reshade::set_config_value(nullptr, kSection, "Opacity", g.opacity);
+	reshade::set_config_value(nullptr, kSection, "PosX", g.pos_x);
+	reshade::set_config_value(nullptr, kSection, "PosY", g.pos_y);
+	if (const kofc::Character *c = current_character()) {
+		reshade::set_config_value(nullptr, kSection, "Character", c->name.c_str());
+		reshade::set_config_value(nullptr, kSection, "Combo", g.combo);
+	}
+}
+
+void load_config()
+{
+	reshade::get_config_value(nullptr, kSection, "Visible", g.visible);
+	reshade::get_config_value(nullptr, kSection, "RightSide", g.mirrored);
+	reshade::get_config_value(nullptr, kSection, "Scale", g.scale);
+	reshade::get_config_value(nullptr, kSection, "Opacity", g.opacity);
+	reshade::get_config_value(nullptr, kSection, "PosX", g.pos_x);
+	reshade::get_config_value(nullptr, kSection, "PosY", g.pos_y);
+	char name[256] = {};
+	size_t size = sizeof(name);
+	if (reshade::get_config_value(nullptr, kSection, "Character", name, &size)) g.wanted_character = name;
+	reshade::get_config_value(nullptr, kSection, "Combo", g.wanted_combo);
+	g.scale = std::clamp(g.scale, 0.4f, 3.0f);
+	g.opacity = std::clamp(g.opacity, 0.0f, 1.0f);
+	g.pos_x = std::clamp(g.pos_x, 0.0f, 1.0f);
+	g.pos_y = std::clamp(g.pos_y, 0.0f, 1.0f);
+}
+
+// ---------------------------------------------------------------- arquivo de combos
+
+void apply_selection_by_name(const std::string &name, int combo)
+{
+	for (size_t i = 0; i < g.file.characters.size(); ++i) {
+		if (g.file.characters[i].name == name) {
+			g.character = static_cast<int>(i);
+			g.combo = clamp_index(combo, static_cast<int>(g.file.characters[i].combos.size()));
+			return;
+		}
+	}
+	g.character = clamp_index(g.character, static_cast<int>(g.file.characters.size()));
+	g.combo = 0;
+}
+
+// Confere o arquivo uma vez por segundo e recarrega quando ele muda.
+void poll_file(bool force)
+{
+	const ULONGLONG now = GetTickCount64();
+	if (!force && now - g.last_check < 1000) return;
+	g.last_check = now;
+
+	WIN32_FILE_ATTRIBUTE_DATA info{};
+	if (!GetFileAttributesExW(g.path.c_str(), GetFileExInfoStandard, &info)) {
+		// Primeira vez: cria o arquivo com as instruções, para a pessoa só abrir e escrever.
+		if (!g.template_written) {
+			g.template_written = true;
+			if (FILE *f = _wfopen(g.path.c_str(), L"wb")) {
+				fwrite(kTemplate, 1, sizeof(kTemplate) - 1, f);
+				fclose(f);
+				g.last_check = 0;
+				return;
+			}
+		}
+		g.load_error = "Arquivo não encontrado: " + g.path_utf8;
+		g.have_write_time = false;
+		return;
+	}
+	if (!force && g.have_write_time && CompareFileTime(&info.ftLastWriteTime, &g.write_time) == 0) return;
+
+	std::string bytes;
+	if (!read_file(g.path, bytes)) {
+		// O editor pode estar no meio do salvamento; tenta de novo no próximo segundo.
+		g.load_error = "Não consegui abrir o arquivo (ele está aberto em outro programa?)";
+		return;
+	}
+	g.write_time = info.ftLastWriteTime;
+	g.have_write_time = true;
+	g.load_error.clear();
+
+	std::string keep_name;
+	int keep_combo = g.combo;
+	if (!g.wanted_character.empty()) {
+		keep_name = g.wanted_character;
+		keep_combo = g.wanted_combo;
+		g.wanted_character.clear();
+	} else if (const kofc::Character *c = current_character()) {
+		keep_name = c->name;
+	}
+	g.file = kofc::parse_combo_file(bytes);
+	apply_selection_by_name(keep_name, keep_combo);
+}
+
+// ---------------------------------------------------------------- atalhos
+
+void step_combo(int delta)
+{
+	const kofc::Character *c = current_character();
+	if (c == nullptr || c->combos.empty()) return;
+	const int n = static_cast<int>(c->combos.size());
+	g.combo = ((clamp_index(g.combo, n) + delta) % n + n) % n;
+}
+
+void step_character(int delta)
+{
+	const int n = static_cast<int>(g.file.characters.size());
+	if (n == 0) return;
+	g.character = ((clamp_index(g.character, n) + delta) % n + n) % n;
+	g.combo = 0;
+}
+
+void handle_keys(reshade::api::effect_runtime *rt)
+{
+	const bool shift = rt->is_key_down(VK_SHIFT);
+	bool changed = false;
+	if (rt->is_key_pressed(VK_F5)) { g.visible = !g.visible; changed = true; }
+	if (rt->is_key_pressed(VK_F8)) { g.mirrored = !g.mirrored; changed = true; }
+	if (rt->is_key_pressed(VK_F6)) { shift ? step_character(-1) : step_combo(-1); changed = true; }
+	if (rt->is_key_pressed(VK_F7)) { shift ? step_character(+1) : step_combo(+1); changed = true; }
+	if (changed) save_config();
+}
+
+// ---------------------------------------------------------------- desenho
+
+// Cores dos botões do Neo Geo, as mesmas do guia do KOF 2002.
+const ImU32 kButtonColor[4] = {IM_COL32(215, 38, 61, 255), IM_COL32(234, 169, 0, 255), IM_COL32(31, 154, 82, 255), IM_COL32(42, 99, 208, 255)};
+const ImU32 kWhite = IM_COL32(242, 239, 232, 255);
+const ImU32 kMuted = IM_COL32(174, 170, 162, 255);
+const ImU32 kAccent = IM_COL32(255, 196, 64, 255);
+const ImU32 kPill = IM_COL32(255, 255, 255, 36);
+const ImU32 kWarn = IM_COL32(255, 128, 128, 255);
+const ImU32 kInk = IM_COL32(23, 23, 27, 255);
+
+ImVec2 measure(const char *text, float size)
+{
+	ImGui::PushFont(nullptr, size);
+	const ImVec2 s = ImGui::CalcTextSize(text, nullptr, false, -1.0f);
+	ImGui::PopFont();
+	return s;
+}
+
+ImVec2 measure_wrapped(const char *text, float size, float wrap)
+{
+	ImGui::PushFont(nullptr, size);
+	const ImVec2 s = ImGui::CalcTextSize(text, nullptr, false, wrap);
+	ImGui::PopFont();
+	return s;
+}
+
+// Mede e desenha pelo mesmo caminho (PushFont com o tamanho), para respeitar a escala de fonte do ReShade.
+void draw_text(ImDrawList *dl, ImVec2 pos, float size, ImU32 col, const std::string &text, float wrap = 0.0f)
+{
+	ImGui::PushFont(nullptr, size);
+	dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), pos, col, text.c_str(), text.c_str() + text.size(), wrap, nullptr);
+	ImGui::PopFont();
+}
+
+void draw_arrow(ImDrawList *dl, ImVec2 c, float s, char d, ImU32 col)
+{
+	if (d == '5') {
+		dl->AddCircleFilled(c, s * 0.12f, col, 0);
+		return;
+	}
+	float dx = (d == '3' || d == '6' || d == '9') ? 1.0f : (d == '1' || d == '4' || d == '7') ? -1.0f : 0.0f;
+	float dy = (d == '1' || d == '2' || d == '3') ? 1.0f : (d == '7' || d == '8' || d == '9') ? -1.0f : 0.0f;
+	const float len = std::sqrt(dx * dx + dy * dy);
+	if (len == 0.0f) return;
+	dx /= len;
+	dy /= len;
+	const ImVec2 tip(c.x + dx * s * 0.40f, c.y + dy * s * 0.40f);
+	const ImVec2 tail(c.x - dx * s * 0.36f, c.y - dy * s * 0.36f);
+	const ImVec2 base(tip.x - dx * s * 0.34f, tip.y - dy * s * 0.34f);
+	const ImVec2 perp(-dy, dx);
+	dl->AddLine(tail, base, col, s * 0.13f);
+	dl->AddTriangleFilled(tip, ImVec2(base.x + perp.x * s * 0.25f, base.y + perp.y * s * 0.25f),
+		ImVec2(base.x - perp.x * s * 0.25f, base.y - perp.y * s * 0.25f), col);
+}
+
+void draw_button(ImDrawList *dl, ImVec2 c, float s, char b)
+{
+	const float r = s * 0.44f;
+	auto color = [](char ch) { return kButtonColor[ch - 'A']; };
+	if (b == 'P' || b == 'K') {
+		// P = A ou C (meio vermelho, meio verde); K = B ou D (meio amarelo, meio azul).
+		const ImU32 left = color(b == 'P' ? 'A' : 'B');
+		const ImU32 right = color(b == 'P' ? 'C' : 'D');
+		const float pi = 3.14159265f;
+		dl->PathArcTo(c, r, pi * 0.5f, pi * 1.5f, 0);
+		dl->PathFillConvex(left);
+		dl->PathArcTo(c, r, -pi * 0.5f, pi * 0.5f, 0);
+		dl->PathFillConvex(right);
+	} else {
+		dl->AddCircleFilled(c, r, color(b), 0);
+	}
+	const float fs = s * 0.62f;
+	const char text[2] = {b, 0};
+	const ImVec2 ts = measure(text, fs);
+	draw_text(dl, ImVec2(c.x - ts.x * 0.5f, c.y - ts.y * 0.5f), fs, b == 'B' ? kInk : kWhite, text);
+}
+
+// Uma peça desenhável do combo, já com tamanho medido.
+struct Piece {
+	enum Kind { Arrow, Hold, Button, Pill, Text } kind;
+	std::string text;
+	ImU32 color = 0;
+	float font = 0.0f;
+	float w = 0.0f;
+	float gap = 0.0f; // espaço antes da peça
+	float x = 0.0f, y = 0.0f;
+};
+
+using Group = std::vector<Piece>; // golpe + conector; a quebra de linha só acontece entre grupos
+
+std::vector<Group> build_groups(const std::vector<kofc::Token> &tokens, float s, bool mirrored)
+{
+	std::vector<Group> groups(1);
+	const float small = s * 0.58f;
+	const float tok_gap = s * 0.16f;
+
+	auto add_text = [&](Piece::Kind kind, const std::string &text, ImU32 color, float font) {
+		Piece p{kind, text, color, font};
+		const ImVec2 m = measure(text.c_str(), font);
+		p.w = m.x + (kind == Piece::Pill ? font * 0.7f : 0.0f);
+		p.gap = tok_gap;
+		groups.back().push_back(p);
+	};
+	auto connector = [&](const std::string &text, ImU32 color, float font) {
+		add_text(Piece::Text, text, color, font);
+		groups.back().back().gap = s * 0.10f;
+		groups.emplace_back();
+	};
+
+	for (const kofc::Token &t : tokens) {
+		using K = kofc::TokenKind;
+		switch (t.kind) {
+		case K::Motion: {
+			const std::string d = mirrored ? kofc::mirror_digits(t.text) : t.text;
+			for (size_t i = 0; i < d.size(); ++i) {
+				Piece p{Piece::Arrow, std::string(1, d[i]), kWhite, 0.0f, s * 0.78f};
+				p.gap = i == 0 ? tok_gap : 0.0f;
+				groups.back().push_back(p);
+			}
+			break;
+		}
+		case K::Hold: {
+			const std::string d = mirrored ? kofc::mirror_digits(t.text) : t.text;
+			for (char ch : d) {
+				Piece p{Piece::Hold, std::string(1, ch), kAccent, 0.0f, s * 0.95f};
+				p.gap = tok_gap;
+				groups.back().push_back(p);
+			}
+			break;
+		}
+		case K::Buttons:
+			for (size_t i = 0; i < t.text.size(); ++i) {
+				Piece p{Piece::Button, std::string(1, t.text[i]), 0, 0.0f, s * 0.92f};
+				// Direção + botão ficam colados, como num golpe só.
+				const bool after_motion = i == 0 && !groups.back().empty() &&
+					(groups.back().back().kind == Piece::Arrow || groups.back().back().kind == Piece::Hold);
+				p.gap = i == 0 ? (after_motion ? s * 0.04f : tok_gap) : s * 0.02f;
+				groups.back().push_back(p);
+			}
+			break;
+		case K::Prefix: add_text(Piece::Pill, t.text, kMuted, small); break;
+		case K::Label: add_text(Piece::Pill, t.text, kAccent, small); break;
+		case K::HitCount: add_text(Piece::Pill, "acerto " + t.text, kMuted, small); break;
+		case K::Damage: add_text(Piece::Pill, t.text, kMuted, small); break;
+		case K::Note: add_text(Piece::Text, "(" + t.text + ")", kMuted, small); break;
+		case K::Text: add_text(Piece::Text, t.text, kWhite, s * 0.7f); break;
+		case K::Repeat: add_text(Piece::Text, t.text, kWhite, s * 0.7f); break;
+		case K::Plus: add_text(Piece::Text, "+", kMuted, s * 0.7f); break;
+		case K::Link: connector(",", kWhite, s * 0.8f); break;
+		case K::Cancel: connector(">", kAccent, s * 0.8f); break;
+		case K::SuperCancel: connector(t.text, kAccent, s * 0.8f); break;
+		case K::Chain: connector("~", kAccent, s * 0.8f); break;
+		case K::Or: connector("ou", kMuted, small); break;
+		}
+	}
+	if (groups.back().empty()) groups.pop_back();
+	return groups;
+}
+
+// Posiciona os grupos em linhas de até max_w de largura. Devolve o tamanho ocupado.
+ImVec2 flow(std::vector<Group> &groups, float s, float max_w)
+{
+	const float line_h = s * 1.12f;
+	float x = 0.0f, y = 0.0f, used_w = 0.0f;
+	for (Group &g : groups) {
+		float gw = 0.0f;
+		for (size_t i = 0; i < g.size(); ++i) gw += (i == 0 ? 0.0f : g[i].gap) + g[i].w;
+		const float lead = x == 0.0f ? 0.0f : g.front().gap;
+		if (x > 0.0f && x + lead + gw > max_w) {
+			x = 0.0f;
+			y += line_h;
+		}
+		x += x == 0.0f ? 0.0f : g.front().gap;
+		for (size_t i = 0; i < g.size(); ++i) {
+			if (i > 0) x += g[i].gap;
+			g[i].x = x;
+			g[i].y = y;
+			x += g[i].w;
+		}
+		used_w = std::max(used_w, x);
+	}
+	return ImVec2(used_w, groups.empty() ? 0.0f : y + line_h);
+}
+
+void draw_pieces(ImDrawList *dl, const std::vector<Group> &groups, ImVec2 origin, float s)
+{
+	const float line_h = s * 1.12f;
+	for (const Group &g : groups) {
+		for (const Piece &p : g) {
+			const ImVec2 tl(origin.x + p.x, origin.y + p.y);
+			const ImVec2 c(tl.x + p.w * 0.5f, tl.y + line_h * 0.5f);
+			switch (p.kind) {
+			case Piece::Arrow: draw_arrow(dl, c, s, p.text[0], p.color); break;
+			case Piece::Hold:
+				// Golpe de carga: seta dentro de uma caixa ("segure").
+				dl->AddRect(ImVec2(c.x - s * 0.44f, c.y - s * 0.44f), ImVec2(c.x + s * 0.44f, c.y + s * 0.44f), p.color, s * 0.12f, 0, s * 0.06f);
+				draw_arrow(dl, c, s * 0.8f, p.text[0], p.color);
+				break;
+			case Piece::Button: draw_button(dl, c, s, p.text[0]); break;
+			case Piece::Pill: {
+				const ImVec2 m = measure(p.text.c_str(), p.font);
+				const float h = m.y + p.font * 0.3f;
+				dl->AddRectFilled(ImVec2(tl.x, c.y - h * 0.5f), ImVec2(tl.x + p.w, c.y + h * 0.5f), kPill, h * 0.5f, 0);
+				draw_text(dl, ImVec2(tl.x + p.font * 0.35f, c.y - m.y * 0.5f), p.font, p.color, p.text);
+				break;
+			}
+			case Piece::Text: {
+				const ImVec2 m = measure(p.text.c_str(), p.font);
+				draw_text(dl, ImVec2(tl.x, c.y - m.y * 0.5f), p.font, p.color, p.text);
+				break;
+			}
+			}
+		}
+	}
+}
+
+void on_overlay(reshade::api::effect_runtime *rt)
+{
+	if (!g.config_loaded) {
+		g.config_loaded = true;
+		load_config();
+	}
+	poll_file(false);
+	handle_keys(rt);
+	if (!g.visible) return;
+
+	const ImGuiIO &io = ImGui::GetIO();
+	const float W = io.DisplaySize.x, H = io.DisplaySize.y;
+	if (W <= 0.0f || H <= 0.0f) return;
+
+	const float s = std::max(14.0f, H * 0.032f) * g.scale; // altura de uma seta/botão
+	const float pad = s * 0.45f;
+	const float small = s * 0.58f;
+	const float max_body = std::max(W * 0.6f, s * 6.0f);
+
+	const kofc::Character *ch = current_character();
+	const kofc::Combo *co = current_combo();
+
+	// Cabeçalho: personagem · combo                n/total  P1/P2
+	std::string title, counter;
+	if (ch != nullptr) {
+		title = ch->name;
+		if (co != nullptr) {
+			title += "  \xC2\xB7  " + co->name;
+			counter = std::to_string(clamp_index(g.combo, static_cast<int>(ch->combos.size())) + 1) + "/" + std::to_string(ch->combos.size());
+		}
+	} else {
+		title = "KOF Combos";
+	}
+	const std::string side = g.mirrored ? "P2" : "P1";
+	const ImVec2 title_sz = measure(title.c_str(), small);
+	const ImVec2 counter_sz = measure((counter + "   " + side).c_str(), small);
+
+	// Corpo: o combo desenhado, ou uma mensagem
+	std::vector<Group> groups;
+	ImVec2 body_sz(0, 0);
+	std::string message;
+	if (co != nullptr) {
+		groups = build_groups(co->tokens, s, g.mirrored);
+		body_sz = flow(groups, s, max_body);
+	} else if (ch != nullptr) {
+		message = "Nenhum combo para este personagem.";
+	} else {
+		message = "Nenhum combo ainda. Abra o menu do ReShade (Home) > Add-ons > KOF Combos e adicione um.";
+	}
+	ImVec2 msg_sz(0, 0);
+	if (!message.empty()) msg_sz = measure_wrapped(message.c_str(), s * 0.7f, max_body);
+
+	std::string note = co != nullptr ? co->note : std::string();
+	ImVec2 note_sz(0, 0);
+	if (!note.empty()) note_sz = measure_wrapped(note.c_str(), small, max_body);
+
+	std::string warn;
+	if (!g.load_error.empty()) warn = g.load_error;
+	else if (!g.file.problems.empty()) {
+		warn = "kof-combos.txt, linha " + std::to_string(g.file.problems[0].line) + ": " + g.file.problems[0].message;
+		if (g.file.problems.size() > 1) warn += " (+" + std::to_string(g.file.problems.size() - 1) + ")";
+	}
+	ImVec2 warn_sz(0, 0);
+	if (!warn.empty()) warn_sz = measure_wrapped(warn.c_str(), small, max_body);
+
+	const float head_w = title_sz.x + s + counter_sz.x;
+	const float inner_w = std::max({head_w, body_sz.x, msg_sz.x, note_sz.x, warn_sz.x});
+	const float gap = s * 0.25f;
+	float inner_h = title_sz.y + gap + body_sz.y + msg_sz.y;
+	if (!note.empty()) inner_h += gap * 0.5f + note_sz.y;
+	if (!warn.empty()) inner_h += gap * 0.5f + warn_sz.y;
+
+	const ImVec2 size(inner_w + pad * 2.0f, inner_h + pad * 2.0f);
+	const ImVec2 pos(std::clamp(g.pos_x * W - size.x * 0.5f, 0.0f, std::max(0.0f, W - size.x)),
+		std::clamp(g.pos_y * H - size.y * 0.5f, 0.0f, std::max(0.0f, H - size.y)));
+
+	// Lista de fundo: fica atrás das janelas do ReShade quando o menu está aberto.
+	ImDrawList *dl = ImGui::GetBackgroundDrawList(nullptr);
+	dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), IM_COL32(12, 12, 16, static_cast<int>(g.opacity * 255.0f)), s * 0.3f, 0);
+
+	float y = pos.y + pad;
+	const float x = pos.x + pad;
+	draw_text(dl, ImVec2(x, y), small, kAccent, title);
+	draw_text(dl, ImVec2(x + inner_w - counter_sz.x, y), small, kMuted, counter + "   " + side);
+	y += title_sz.y + gap;
+	if (co != nullptr) {
+		draw_pieces(dl, groups, ImVec2(x, y), s);
+		y += body_sz.y;
+	} else {
+		draw_text(dl, ImVec2(x, y), s * 0.7f, kWhite, message, max_body);
+		y += msg_sz.y;
+	}
+	if (!note.empty()) {
+		y += gap * 0.5f;
+		draw_text(dl, ImVec2(x, y), small, kMuted, note, max_body);
+		y += note_sz.y;
+	}
+	if (!warn.empty()) {
+		y += gap * 0.5f;
+		draw_text(dl, ImVec2(x, y), small, kWarn, warn, max_body);
+	}
+}
+
+// ---------------------------------------------------------------- editor de combos (dentro do menu do ReShade)
+
+struct Editor {
+	char character[128] = {};
+	char name[128] = {};
+	char notation[512] = {};
+	char note[256] = {};
+	int editing_line = 0;           // 0 = combo novo
+	std::string editing_raw;        // linha original, para conferir antes de gravar
+	std::string editing_character;  // personagem original (se mudar, o combo muda de seção)
+	int pending_delete_line = 0;
+	std::string message;
+	bool message_is_error = false;
+};
+Editor ed;
+
+void copy_to(char *dst, size_t size, const std::string &src)
+{
+	const size_t n = std::min(size - 1, src.size());
+	std::memcpy(dst, src.data(), n);
+	dst[n] = '\0';
+}
+
+void set_message(const std::string &text, bool error)
+{
+	ed.message = text;
+	ed.message_is_error = error;
+}
+
+// Grava com cópia de segurança (kof-combos.txt.bak) e por um arquivo temporário, para nunca deixar o arquivo pela metade.
+bool write_file_safely(const std::wstring &path, const std::string &bytes, std::string &error)
+{
+	CopyFileW(path.c_str(), (path + L".bak").c_str(), FALSE);
+	const std::wstring tmp = path + L".tmp";
+	FILE *f = _wfopen(tmp.c_str(), L"wb");
+	if (f == nullptr) {
+		error = "Não consegui gravar na pasta do jogo.";
+		return false;
+	}
+	const bool ok = fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size() && fflush(f) == 0;
+	fclose(f);
+	if (!ok || !MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+		DeleteFileW(tmp.c_str());
+		error = "Não consegui gravar o arquivo (ele está aberto em outro programa?).";
+		return false;
+	}
+	return true;
+}
+
+// Depois de gravar: recarrega e mostra no overlay o combo que acabou de ser salvo.
+void select_saved(const std::string &character, int line)
+{
+	poll_file(true);
+	for (size_t i = 0; i < g.file.characters.size(); ++i) {
+		if (g.file.characters[i].name != character) continue;
+		g.character = static_cast<int>(i);
+		g.combo = 0;
+		const auto &combos = g.file.characters[i].combos;
+		for (size_t k = 0; k < combos.size(); ++k)
+			if (combos[k].line == line) g.combo = static_cast<int>(k);
+	}
+	save_config();
+}
+
+void start_new_combo()
+{
+	ed.editing_line = 0;
+	ed.editing_raw.clear();
+	ed.editing_character.clear();
+	ed.name[0] = ed.notation[0] = ed.note[0] = '\0';
+}
+
+void start_editing(const kofc::Character &c, const kofc::Combo &combo)
+{
+	copy_to(ed.character, sizeof(ed.character), c.name);
+	copy_to(ed.name, sizeof(ed.name), combo.name);
+	copy_to(ed.notation, sizeof(ed.notation), combo.notation);
+	copy_to(ed.note, sizeof(ed.note), combo.note);
+	ed.editing_line = combo.line;
+	ed.editing_raw = combo.raw;
+	ed.editing_character = c.name;
+	ed.pending_delete_line = 0;
+	set_message("Editando \"" + combo.name + "\". Mude o que quiser e clique em Salvar alterações.", false);
+}
+
+void save_editor()
+{
+	std::string character = ed.character, name = ed.name;
+	while (!character.empty() && character.back() == ' ') character.pop_back();
+	while (!character.empty() && character.front() == ' ') character.erase(0, 1);
+	if (std::string(name).find_first_not_of(' ') == std::string::npos) {
+		// Sem nome: "Combo N", contando os combos que o personagem já tem.
+		size_t count = 0;
+		for (const kofc::Character &c : g.file.characters)
+			if (c.name == character) count = c.combos.size();
+		name = "Combo " + std::to_string(count + (ed.editing_line != 0 ? 0 : 1));
+	}
+	const std::string problem = kofc::validate_combo(character, name, ed.notation, ed.note);
+	if (!problem.empty()) {
+		set_message(problem, true);
+		return;
+	}
+	const std::string line = kofc::format_combo_line(name, ed.notation, ed.note);
+
+	// Sempre parte do arquivo como está no disco, não do que estava carregado.
+	std::string bytes;
+	read_file(g.path, bytes);
+	kofc::EditResult r;
+	if (ed.editing_line == 0) {
+		r = kofc::add_combo(bytes, character, line);
+	} else if (character == ed.editing_character) {
+		r = kofc::replace_combo(bytes, ed.editing_line, ed.editing_raw, line);
+	} else {
+		r = kofc::remove_combo(bytes, ed.editing_line, ed.editing_raw);
+		if (r.ok) r = kofc::add_combo(r.bytes, character, line);
+	}
+	if (!r.ok) {
+		poll_file(true);
+		start_new_combo();
+		set_message(r.error, true);
+		return;
+	}
+	std::string error;
+	if (!write_file_safely(g.path, r.bytes, error)) {
+		set_message(error, true);
+		return;
+	}
+	const bool was_editing = ed.editing_line != 0;
+	select_saved(character, r.line);
+	start_new_combo();
+	set_message(was_editing ? "Alterações salvas." : "Combo salvo: \"" + name + "\". Ele já está na tela.", false);
+}
+
+void delete_combo(const kofc::Combo &combo)
+{
+	std::string bytes;
+	read_file(g.path, bytes);
+	const kofc::EditResult r = kofc::remove_combo(bytes, combo.line, combo.raw);
+	std::string error;
+	if (!r.ok) {
+		poll_file(true);
+		set_message(r.error, true);
+	} else if (!write_file_safely(g.path, r.bytes, error)) {
+		set_message(error, true);
+	} else {
+		const std::string name = combo.name; // a referência some ao recarregar
+		poll_file(true);
+		set_message("Combo \"" + name + "\" apagado. A versão anterior do arquivo ficou em kof-combos.txt.bak.", false);
+	}
+	if (ed.editing_line != 0) start_new_combo();
+	ed.pending_delete_line = 0;
+}
+
+// Botão desenhado com setas; digits pode ser uma direção ("6") ou um golpe ("236").
+bool arrow_button(const char *id, const std::string &digits, float b, bool hold = false)
+{
+	const float step = b * 0.5f;
+	const float w = digits.size() == 1 ? b : step * static_cast<float>(digits.size()) + b * 0.4f;
+	const ImVec2 p = ImGui::GetCursorScreenPos();
+	const bool clicked = ImGui::InvisibleButton(id, ImVec2(w, b), 0);
+	const bool hovered = ImGui::IsItemHovered(0);
+	ImDrawList *dl = ImGui::GetWindowDrawList();
+	dl->AddRectFilled(p, ImVec2(p.x + w, p.y + b), ImGui::GetColorU32(hovered ? ImGuiCol_ButtonHovered : ImGuiCol_Button, 1.0f), 4.0f, 0);
+	const ImU32 col = hold ? kAccent : kWhite;
+	if (hold) dl->AddRect(ImVec2(p.x + 3, p.y + 3), ImVec2(p.x + w - 3, p.y + b - 3), col, 3.0f, 0, 1.5f);
+	if (digits.size() == 1) {
+		draw_arrow(dl, ImVec2(p.x + b * 0.5f, p.y + b * 0.5f), b * 0.7f, digits[0], col);
+	} else {
+		for (size_t i = 0; i < digits.size(); ++i)
+			draw_arrow(dl, ImVec2(p.x + b * 0.2f + step * (static_cast<float>(i) + 0.5f), p.y + b * 0.5f), step * 0.95f, digits[i], col);
+	}
+	return clicked;
+}
+
+bool round_button(const char *id, char letter, float b)
+{
+	const ImVec2 p = ImGui::GetCursorScreenPos();
+	const bool clicked = ImGui::InvisibleButton(id, ImVec2(b, b), 0);
+	ImDrawList *dl = ImGui::GetWindowDrawList();
+	if (ImGui::IsItemHovered(0)) dl->AddCircleFilled(ImVec2(p.x + b * 0.5f, p.y + b * 0.5f), b * 0.5f, IM_COL32(255, 255, 255, 60), 0);
+	draw_button(dl, ImVec2(p.x + b * 0.5f, p.y + b * 0.5f), b, letter);
+	return clicked;
+}
+
+void append_to_notation(const char *piece, kofc::PieceKind kind)
+{
+	copy_to(ed.notation, sizeof(ed.notation), kofc::append_piece(ed.notation, piece, kind));
+}
+
+void draw_keypad()
+{
+	using kofc::PieceKind;
+	const float b = ImGui::GetFrameHeight() * 1.5f;
+	const float sp = ImGui::GetStyle().ItemSpacing.x;
+
+	ImGui::TextDisabled("Clique para montar a notação (setas com o personagem virado para a direita, P1):");
+
+	// Direções 3x3 + golpes ao lado
+	ImGui::BeginGroup();
+	static const char *grid[3] = {"789", "456", "123"};
+	for (int row = 0; row < 3; ++row) {
+		for (int col = 0; col < 3; ++col) {
+			const char d[2] = {grid[row][col], 0};
+			ImGui::PushID(d);
+			if (col > 0) ImGui::SameLine(0.0f, 2.0f);
+			if (arrow_button("##dir", d, b)) append_to_notation(d, PieceKind::Direction);
+			ImGui::SetItemTooltip(d[0] == '5' ? "neutro (5)" : "direção %s", d);
+			ImGui::PopID();
+		}
+	}
+	ImGui::EndGroup();
+	ImGui::SameLine(0.0f, sp * 3.0f);
+
+	ImGui::BeginGroup();
+	static const struct { const char *digits, *tip; } motions[] = {
+		{"236", "meia-lua para frente (236)"}, {"214", "meia-lua para trás (214)"},
+		{"623", "Z: frente, baixo, diagonal (623)"}, {"421", "Z invertido (421)"},
+		{"41236", "meia-volta para frente (41236)"}, {"63214", "meia-volta para trás (63214)"},
+		{"236236", "duas meias-luas para frente (236236)"}, {"214214", "duas meias-luas para trás (214214)"},
+	};
+	for (size_t i = 0; i < std::size(motions); ++i) {
+		ImGui::PushID(static_cast<int>(i));
+		if (i % 2 == 1) ImGui::SameLine(0.0f, 4.0f);
+		if (arrow_button("##mot", motions[i].digits, b * 0.75f)) append_to_notation(motions[i].digits, PieceKind::Direction);
+		ImGui::SetItemTooltip("%s", motions[i].tip);
+		ImGui::PopID();
+	}
+	ImGui::EndGroup();
+	ImGui::SameLine(0.0f, sp * 3.0f);
+
+	ImGui::BeginGroup();
+	static const struct { const char *piece, *digit, *tip; } holds[] = {
+		{"[4]", "4", "segurar trás (carga)"}, {"[1]", "1", "segurar diagonal trás-baixo (carga)"}, {"[2]", "2", "segurar baixo (carga)"},
+	};
+	for (size_t i = 0; i < std::size(holds); ++i) {
+		ImGui::PushID(static_cast<int>(100 + i));
+		if (arrow_button("##hold", holds[i].digit, b * 0.75f, true)) append_to_notation(holds[i].piece, PieceKind::Direction);
+		ImGui::SetItemTooltip("%s", holds[i].tip);
+		ImGui::PopID();
+	}
+	ImGui::EndGroup();
+
+	// Botões
+	static const struct { char letter; const char *tip; } buttons[] = {
+		{'A', "A: soco fraco (LP)"}, {'B', "B: chute fraco (LK)"}, {'C', "C: soco forte (HP)"}, {'D', "D: chute forte (HK)"},
+		{'P', "P: qualquer soco (A ou C)"}, {'K', "K: qualquer chute (B ou D)"},
+	};
+	for (size_t i = 0; i < std::size(buttons); ++i) {
+		ImGui::PushID(static_cast<int>(200 + i));
+		if (i > 0) ImGui::SameLine(0.0f, i == 4 ? sp * 3.0f : 4.0f);
+		const char piece[2] = {buttons[i].letter, 0};
+		if (round_button("##btn", buttons[i].letter, b)) append_to_notation(piece, PieceKind::Button);
+		ImGui::SetItemTooltip("%s. Clique em dois seguidos para apertar juntos (ex.: AC).", buttons[i].tip);
+		ImGui::PopID();
+	}
+
+	// Posição, conectores e edição
+	static const struct { const char *label, *piece; kofc::PieceKind kind; const char *tip; } words[] = {
+		{"perto", "cl.", PieceKind::Prefix, "golpe de perto (cl.)"},
+		{"longe", "f.", PieceKind::Prefix, "golpe de longe (f.)"},
+		{"no ar", "j.", PieceKind::Prefix, "golpe no ar (j.)"},
+		{"hop", "h.", PieceKind::Prefix, "golpe no hop, pulo curto (h.)"},
+		{", depois", ",", PieceKind::Connector, "próximo golpe depois que o anterior termina (,)"},
+		{"> cancela", ">", PieceKind::Connector, "cancela o golpe anterior (>)"},
+		{">> super", ">>", PieceKind::Connector, "cancelamento de super / MAX (>>)"},
+		{"~ segue", "~", PieceKind::Connector, "continuação do mesmo golpe (~)"},
+	};
+	for (size_t i = 0; i < std::size(words); ++i) {
+		if (i != 0 && i != 4) ImGui::SameLine(0.0f, 4.0f);
+		ImGui::PushID(static_cast<int>(300 + i));
+		if (ImGui::Button(words[i].label, ImVec2(0, 0))) append_to_notation(words[i].piece, words[i].kind);
+		ImGui::SetItemTooltip("%s", words[i].tip);
+		ImGui::PopID();
+	}
+	ImGui::SameLine(0.0f, sp * 3.0f);
+	if (ImGui::Button("Apagar último", ImVec2(0, 0))) copy_to(ed.notation, sizeof(ed.notation), kofc::remove_last_piece(ed.notation));
+	ImGui::SameLine(0.0f, 4.0f);
+	if (ImGui::Button("Limpar", ImVec2(0, 0))) ed.notation[0] = '\0';
+}
+
+// Mostra a notação desenhada do mesmo jeito que no overlay.
+void draw_preview()
+{
+	const std::vector<kofc::Token> tokens = kofc::tokenize(ed.notation);
+	if (tokens.empty()) {
+		ImGui::TextDisabled("Prévia: o combo aparece aqui desenhado, como vai ficar na tela.");
+		return;
+	}
+	const float s = ImGui::GetFontSize() * 1.8f;
+	const float pad = s * 0.3f;
+	const float avail = std::max(ImGui::GetContentRegionAvail().x - pad * 2.0f, s * 4.0f);
+	std::vector<Group> groups = build_groups(tokens, s, false);
+	const ImVec2 size = flow(groups, s, avail);
+	const ImVec2 p = ImGui::GetCursorScreenPos();
+	ImDrawList *dl = ImGui::GetWindowDrawList();
+	dl->AddRectFilled(p, ImVec2(p.x + size.x + pad * 2.0f, p.y + size.y + pad * 2.0f), IM_COL32(12, 12, 16, 230), 6.0f, 0);
+	draw_pieces(dl, groups, ImVec2(p.x + pad, p.y + pad), s);
+	ImGui::Dummy(ImVec2(size.x + pad * 2.0f, size.y + pad * 2.0f));
+
+	// Avisa o que ficou como texto simples (não virou seta nem botão).
+	std::string loose;
+	for (const kofc::Token &t : tokens)
+		if (t.kind == kofc::TokenKind::Text) loose += (loose.empty() ? "" : ", ") + ("\"" + t.text + "\"");
+	if (!loose.empty())
+		ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), "Ficou como texto (não virou seta nem botão): %s", loose.c_str());
+}
+
+void draw_editor()
+{
+	const kofc::Character *current = current_character();
+	if (ed.character[0] == '\0' && current != nullptr && ed.editing_line == 0)
+		copy_to(ed.character, sizeof(ed.character), current->name);
+
+	if (ed.editing_line != 0)
+		ImGui::TextColored(ImVec4(1.0f, 0.77f, 0.25f, 1.0f), "Editando um combo (linha %d do arquivo)", ed.editing_line);
+
+	ImGui::InputTextWithHint("##character", "ex.: Kyo Kusanagi", ed.character, sizeof(ed.character), 0, nullptr, nullptr);
+	ImGui::SameLine(0.0f, 2.0f);
+	if (ImGui::BeginCombo("##pick", nullptr, ImGuiComboFlags_NoPreview)) {
+		for (size_t i = 0; i < g.file.characters.size(); ++i) {
+			ImGui::PushID(static_cast<int>(i));
+			if (ImGui::Selectable(g.file.characters[i].name.c_str(), false, 0, ImVec2(0, 0)))
+				copy_to(ed.character, sizeof(ed.character), g.file.characters[i].name);
+			ImGui::PopID();
+		}
+		ImGui::EndCombo();
+	}
+	ImGui::SetItemTooltip("Escolher um personagem que já está no arquivo");
+	ImGui::SameLine(0.0f, -1.0f);
+	ImGui::TextUnformatted("Personagem");
+
+	ImGui::InputTextWithHint("Nome do combo", "ex.: Básico meio da tela (vazio = Combo N)", ed.name, sizeof(ed.name), 0, nullptr, nullptr);
+	ImGui::InputTextWithHint("Notação", "clique no teclado abaixo ou escreva, ex.: 2B 2A > 236A", ed.notation, sizeof(ed.notation), 0, nullptr, nullptr);
+	draw_preview();
+	draw_keypad();
+	ImGui::InputTextWithHint("Observação", "opcional, ex.: só no canto", ed.note, sizeof(ed.note), 0, nullptr, nullptr);
+
+	if (ed.editing_line == 0) {
+		if (ImGui::Button("Salvar novo combo", ImVec2(0, 0))) save_editor();
+	} else {
+		if (ImGui::Button("Salvar alterações", ImVec2(0, 0))) save_editor();
+		ImGui::SameLine(0.0f, -1.0f);
+		if (ImGui::Button("Cancelar edição", ImVec2(0, 0))) {
+			start_new_combo();
+			set_message("", false);
+		}
+	}
+	if (!ed.message.empty()) {
+		ImGui::SameLine(0.0f, -1.0f);
+		ImGui::TextColored(ed.message_is_error ? ImVec4(1.0f, 0.5f, 0.5f, 1.0f) : ImVec4(0.45f, 0.85f, 0.55f, 1.0f), "%s", ed.message.c_str());
+	}
+
+	// Combos do personagem que está na tela
+	current = current_character();
+	if (current == nullptr || current->combos.empty()) return;
+	ImGui::Spacing();
+	ImGui::Text("Combos de %s (clique no nome para mostrar na tela):", current->name.c_str());
+	for (size_t i = 0; i < current->combos.size(); ++i) {
+		const kofc::Combo &combo = current->combos[i];
+		ImGui::PushID(combo.line);
+		if (ImGui::Selectable(combo.name.c_str(), static_cast<int>(i) == g.combo, 0, ImVec2(ImGui::GetContentRegionAvail().x * 0.5f, 0))) {
+			g.combo = static_cast<int>(i);
+			save_config();
+		}
+		ImGui::SetItemTooltip("%s", combo.notation.c_str());
+		ImGui::SameLine(0.0f, -1.0f);
+		if (ImGui::SmallButton("Editar")) start_editing(*current, combo);
+		ImGui::SameLine(0.0f, -1.0f);
+		if (ed.pending_delete_line == combo.line) {
+			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.7f, 0.15f, 0.15f, 1.0f));
+			const bool confirm = ImGui::SmallButton("Confirmar: apagar");
+			ImGui::PopStyleColor(1);
+			ImGui::SameLine(0.0f, -1.0f);
+			const bool cancel = ImGui::SmallButton("Não apagar");
+			if (confirm) {
+				delete_combo(combo);
+				ImGui::PopID();
+				return; // a lista mudou
+			}
+			if (cancel) ed.pending_delete_line = 0;
+		} else if (ImGui::SmallButton("Apagar")) {
+			ed.pending_delete_line = combo.line;
+		}
+		ImGui::PopID();
+	}
+}
+
+// ---------------------------------------------------------------- aba "Add-ons" do menu do ReShade
+
+void on_settings(reshade::api::effect_runtime *)
+{
+	bool changed = false;
+
+	ImGui::TextWrapped("Arquivo de combos: %s", g.path_utf8.c_str());
+	if (ImGui::Button("Abrir arquivo", ImVec2(0, 0)))
+		ShellExecuteW(nullptr, L"open", g.path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+	ImGui::SameLine(0.0f, -1.0f);
+	if (ImGui::Button("Abrir pasta", ImVec2(0, 0)))
+		ShellExecuteW(nullptr, L"open", module_dir().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+	ImGui::SameLine(0.0f, -1.0f);
+	if (ImGui::Button("Recarregar", ImVec2(0, 0))) poll_file(true);
+
+	size_t total = 0;
+	for (const kofc::Character &c : g.file.characters) total += c.combos.size();
+	ImGui::Text("%d personagem(ns), %d combo(s). O arquivo recarrega sozinho quando você salva.",
+		static_cast<int>(g.file.characters.size()), static_cast<int>(total));
+	if (!g.load_error.empty()) ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "%s", g.load_error.c_str());
+	for (const kofc::Problem &p : g.file.problems)
+		ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "Linha %d: %s", p.line, p.message.c_str());
+
+	ImGui::Separator();
+	changed |= ImGui::Checkbox("Mostrar na tela (F5)", &g.visible);
+	changed |= ImGui::Checkbox("Estou do lado direito, P2 (F8)", &g.mirrored);
+
+	const kofc::Character *ch = current_character();
+	if (ImGui::BeginCombo("Personagem", ch != nullptr ? ch->name.c_str() : "-", 0)) {
+		for (size_t i = 0; i < g.file.characters.size(); ++i) {
+			const bool selected = static_cast<int>(i) == g.character;
+			if (ImGui::Selectable(g.file.characters[i].name.c_str(), selected, 0, ImVec2(0, 0))) {
+				g.character = static_cast<int>(i);
+				g.combo = 0;
+				changed = true;
+			}
+			if (selected) ImGui::SetItemDefaultFocus();
+		}
+		ImGui::EndCombo();
+	}
+	ch = current_character();
+	const kofc::Combo *co = current_combo();
+	if (ImGui::BeginCombo("Combo", co != nullptr ? co->name.c_str() : "-", 0)) {
+		if (ch != nullptr) {
+			for (size_t i = 0; i < ch->combos.size(); ++i) {
+				const bool selected = static_cast<int>(i) == g.combo;
+				ImGui::PushID(static_cast<int>(i));
+				if (ImGui::Selectable(ch->combos[i].name.c_str(), selected, 0, ImVec2(0, 0))) {
+					g.combo = static_cast<int>(i);
+					changed = true;
+				}
+				ImGui::PopID();
+				if (selected) ImGui::SetItemDefaultFocus();
+			}
+		}
+		ImGui::EndCombo();
+	}
+
+	if (ImGui::CollapsingHeader("Adicionar e editar combos", ImGuiTreeNodeFlags_DefaultOpen)) {
+		ImGui::PushID("editor");
+		draw_editor();
+		ImGui::PopID();
+	}
+
+	if (ImGui::CollapsingHeader("Aparência e posição", 0)) {
+		changed |= ImGui::SliderFloat("Tamanho", &g.scale, 0.4f, 3.0f, "%.1fx", 0);
+		changed |= ImGui::SliderFloat("Fundo (transparência)", &g.opacity, 0.0f, 1.0f, "%.2f", 0);
+		changed |= ImGui::SliderFloat("Posição horizontal", &g.pos_x, 0.0f, 1.0f, "%.2f", 0);
+		changed |= ImGui::SliderFloat("Posição vertical", &g.pos_y, 0.0f, 1.0f, "%.2f", 0);
+	}
+
+	ImGui::Separator();
+	ImGui::TextDisabled("F5 mostrar/esconder   F6/F7 combo anterior/próximo");
+	ImGui::TextDisabled("Shift+F6/F7 personagem anterior/próximo   F8 trocar de lado");
+
+	if (changed) save_config();
+}
+
+} // namespace
+
+BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID)
+{
+	switch (reason) {
+	case DLL_PROCESS_ATTACH:
+		if (!reshade::register_addon(module)) return FALSE;
+		g_module = module;
+		g.path = module_dir() + L"kof-combos.txt";
+		g.path_utf8 = to_utf8(g.path);
+		reshade::register_event<reshade::addon_event::reshade_overlay>(on_overlay);
+		reshade::register_overlay(nullptr, on_settings);
+		break;
+	case DLL_PROCESS_DETACH:
+		reshade::unregister_event<reshade::addon_event::reshade_overlay>(on_overlay);
+		reshade::unregister_overlay(nullptr, on_settings);
+		reshade::unregister_addon(module);
+		break;
+	}
+	return TRUE;
+}

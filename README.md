@@ -1,0 +1,118 @@
+# KOF Combos (overlay para o KOF XV)
+
+Mostra na tela, durante o treino, os combos que você escreveu num arquivo de texto. As direções aparecem como setas e os botões como bolinhas coloridas (A vermelho, B amarelo, C verde, D azul), iguais ao guia do KOF 2002.
+
+É um addon do [ReShade](https://reshade.me): o desenho sai pela própria imagem do jogo. Por isso funciona igual no Windows e no Linux (Proton), inclusive em tela cheia. O addon não lê nem altera a memória do jogo.
+
+> **Estado:** testado no KOF XV (versão 2.52.0) no Linux com Proton, onde o jogo roda em DirectX 11: o ReShade 6.8.0 carrega, o overlay aparece e os ajustes funcionam. Ainda não foi testado no Windows. O editor de combos dentro do jogo é novo e ainda não foi testado no jogo.
+
+## O que você precisa
+
+- O arquivo `kof_combos.addon64` e o `kof-combos.txt` (ficam na pasta `dist/` depois de compilar).
+- O **ReShade com suporte completo a add-ons**: no site, é o botão "Download with full add-on support". A versão comum não carrega addons.
+
+> **Online:** o próprio ReShade avisa para não usar a versão com add-ons em jogos online com anti-cheat. Eu não confirmei se o KOF XV tem anti-cheat. Use no modo treino e, antes de jogar online, tire o ReShade (veja "Desligar para jogar online").
+
+## Instalar no Windows
+
+1. Rode o instalador do ReShade com add-ons e escolha o executável do KOF XV. É o `.exe` do jogo dentro da pasta `Binaries\Win64` da instalação, não o atalho da Steam.
+2. Quando ele perguntar a API gráfica, escolha **DirectX 10/11/12**.
+3. Na lista de efeitos, pode pular tudo: o overlay não precisa de nenhum.
+4. Copie `kof_combos.addon64` e `kof-combos.txt` para a **mesma pasta onde o instalador colocou o `dxgi.dll`** (a pasta do `.exe`).
+5. Abra o jogo. Uma faixa do ReShade aparece no topo por alguns segundos. Aperte **Home** para abrir o menu e confira, na aba **Add-ons**, se "KOF Combos" está marcado.
+
+## Instalar no Linux (Steam com Proton)
+
+O instalador do ReShade é um programa de Windows. O jeito mais simples é tirar a DLL de dentro dele:
+
+1. Baixe o instalador com add-ons (`ReShade_Setup_X.Y.Z_Addon.exe`).
+2. Ele é um arquivo zip disfarçado. Tire a DLL de 64 bits com:
+
+   ```bash
+   unzip -j ReShade_Setup_*_Addon.exe ReShade64.dll
+   ```
+
+3. Na Steam, clique com o botão direito no KOF XV > **Gerenciar** > **Explorar arquivos locais** e entre na pasta `Binaries/Win64` (onde está o `.exe` do jogo).
+4. Copie para lá o `ReShade64.dll` **renomeado para `dxgi.dll`**, mais o `kof_combos.addon64` e o `kof-combos.txt`.
+5. Na Steam, botão direito no KOF XV > **Propriedades** > **Opções de inicialização**, coloque:
+
+   ```
+   WINEDLLOVERRIDES="dxgi=n,b" %command%
+   ```
+
+6. Abra o jogo e confira o menu do ReShade (**Home**) > aba **Add-ons**.
+
+Se o ReShade não aparecer, o jogo pode estar usando outra API. Nesse caso me mande o arquivo `ReShade.log`, que fica na mesma pasta.
+
+## Adicionar combos pelo jogo
+
+Com o jogo aberto, aperte **Home** > aba **Add-ons** > **KOF Combos** > **Adicionar e editar combos**:
+
+1. **Personagem:** escreva o nome, ou escolha na setinha um que já está no arquivo. Se não existir, ele é criado.
+2. **Nome do combo:** opcional. Vazio vira "Combo 1", "Combo 2"...
+3. **Notação:** escreva, ou monte clicando:
+   - setas (teclado numérico) e golpes prontos: meia-lua, Z, meia-volta, duas meias-luas;
+   - caixas amarelas para golpes de carga ("segure trás");
+   - bolinhas A B C D (duas seguidas = apertar juntos, como AC) e P/K;
+   - perto, longe, no ar, hop;
+   - conectores: `,` depois, `>` cancela, `>>` super, `~` segue;
+   - **Apagar último** e **Limpar**.
+
+   A **prévia** mostra o combo desenhado como vai ficar na tela. O que não virar seta nem botão aparece num aviso amarelo.
+4. **Observação:** opcional.
+5. **Salvar novo combo:** ele é gravado no `kof-combos.txt` e já aparece na tela.
+
+Embaixo fica a lista de combos do personagem: clique no nome para mostrar na tela, **Editar** para mudar e **Apagar** (pede confirmação). Antes de cada gravação, a versão anterior do arquivo fica salva em `kof-combos.txt.bak`.
+
+## Escrever seus combos no arquivo
+
+Também dá para editar `kof-combos.txt` no Bloco de Notas (ou pelo botão **Abrir arquivo** no menu do ReShade > Add-ons > KOF Combos). Salve, e o overlay atualiza sozinho em até 1 segundo, com o jogo aberto.
+
+```
+[Kyo Kusanagi]
+Nome do combo: notação | observação opcional
+```
+
+As instruções completas estão no começo do próprio arquivo. Resumo:
+
+| Escreva | Aparece como |
+|---|---|
+| `236A` | meia-lua para frente + A |
+| `2B` | baixo + B |
+| `j.D` / `cl.C` / `cr.B` | D no ar / C de perto / B agachado |
+| `>` / `,` / `>>` | cancela / próximo golpe / cancelamento de super |
+| `[4]6A` | segure trás, depois frente + A |
+| `LP LK HP HK` | o mesmo que A B C D |
+| `qcf + A`, `hcb + K`, `dp + C` | notação da SuperCombo Wiki, também funciona |
+| `(1)` / `{40%}` / `(no canto)` | até o 1º acerto / dano / observação |
+
+Se o arquivo tiver uma linha que o overlay não entende, ele avisa na tela com o número da linha.
+
+## Atalhos
+
+| Tecla | Faz |
+|---|---|
+| F5 | mostrar / esconder |
+| F6 / F7 | combo anterior / próximo |
+| Shift + F6 / Shift + F7 | personagem anterior / próximo |
+| F8 | trocar de lado (P1 / P2): as setas viram sozinhas |
+| Home | menu do ReShade: na aba Add-ons ficam tamanho, posição, transparência e a lista de combos |
+
+As escolhas ficam salvas no `ReShade.ini`, na seção `[KOF_COMBOS]`.
+
+## Desligar para jogar online
+
+- **Windows:** renomeie o `dxgi.dll` da pasta do jogo (por exemplo para `dxgi.dll.off`). Para voltar, tire o `.off`.
+- **Linux:** além de renomear o `dxgi.dll`, apague as opções de inicialização da Steam.
+
+## O que falta
+
+- Testar no Windows e testar o editor de combos dentro do jogo.
+- Gravar o combo pelo controle (você faz o combo no treino e ele vira notação).
+- Marcar cada passo do combo conforme você aperta no controle (ler o controle pelo XInput).
+- Atalhos pelo controle e teclas configuráveis.
+- A fonte padrão do ReShade é pixelada em tamanhos grandes. Dá para trocar em Home > Settings > Font.
+
+## Compilar
+
+Veja [docs/compilar.md](docs/compilar.md).

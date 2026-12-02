@@ -1,0 +1,45 @@
+# ==============================================================
+#  KOF Combos: seus combos para treinar no KOF XV
+# ==============================================================
+#
+# Este arquivo é lido pelo overlay enquanto o jogo está aberto.
+# Salve o arquivo e o overlay atualiza sozinho em até 1 segundo.
+#
+# JEITO MAIS FÁCIL: dentro do jogo, aperte Home > aba "Add-ons" > KOF Combos >
+# "Adicionar e editar combos". Lá dá para montar o combo clicando em setas e
+# botões, ver a prévia e salvar, sem abrir este arquivo.
+#
+# COMO ESCREVER
+#   [Nome do personagem]          abre a lista de combos dele
+#   Nome do combo: notação        um combo por linha
+#   Nome do combo: notação | nota a nota aparece embaixo, menor
+#   Linhas que começam com # são ignoradas.
+#
+# NOTAÇÃO (as setas se ajustam quando você troca de lado com F8)
+#   Direções pelo teclado numérico, com o personagem virado para a direita:
+#       7 8 9        ↖ ↑ ↗
+#       4 5 6   =    ← · →        236 = meia-lua para frente
+#       1 2 3        ↙ ↓ ↘        214 = meia-lua para trás, 623 = "Z"
+#   Botões: A B C D (ou LP LK HP HK). P = qualquer soco, K = qualquer chute.
+#   2B = agachado + B      j.D = D no ar      cl.C = C de perto
+#   ,  = próximo golpe     >  = cancela       >> = cancelamento de super
+#   [4]6A = segure trás, depois frente + A
+#   (1) = cancele até o 1º acerto      {40%} = dano ou barras
+#   Texto entre parênteses vira observação: (no canto)
+#
+#   A notação da SuperCombo Wiki também funciona: cr.B, qcf + A, hcb + K, dp + C
+#
+# ATALHOS NO JOGO
+#   F5  mostrar / esconder
+#   F6 / F7  combo anterior / próximo
+#   Shift + F6 / Shift + F7  personagem anterior / próximo
+#   F8  trocar de lado (P1 / P2)
+#   Home abre o menu do ReShade: na aba "Add-ons" ficam tamanho, posição e transparência.
+#
+# Os exemplos abaixo só mostram como escrever. Não são combos de verdade
+# de nenhum personagem: apague e coloque os seus.
+
+[Exemplo]
+Só botões e direções: 2B 2A > 236A | exemplo de escrita, não é um combo real
+Com super: cl.C > 6B > 214A >> 236236AC
+Estilo SuperCombo: cr.B, cr.B > qcf + A (1) > hcb + K {30%}

@@ -1,0 +1,63 @@
+# Compilar
+
+O addon é uma DLL de Windows x64 no formato do Visual C++ (o que o ReShade espera). Dá para compilar do Linux ou do Windows.
+
+## Linux (como está montado hoje)
+
+Precisa de: `clang`, `lld`, `cmake`, `ninja`, `git` e o SDK do Windows baixado pelo [xwin](https://github.com/Jake-Shadle/xwin).
+
+```bash
+sudo apt install clang lld cmake ninja-build git
+```
+
+SDK do Windows e biblioteca do C++ da Microsoft (cerca de 600 MB; ao rodar, você aceita a licença da Microsoft):
+
+```bash
+xwin --accept-license --arch x86_64 --cache-dir ~/.cache/xwin splat --output ~/.local/share/xwin-sdk
+```
+
+Se o SDK estiver em outro lugar, passe `XWIN_DIR=/caminho` antes do build.
+
+Cabeçalhos do ReShade (v6.8.0) e do Dear ImGui (1.92.5, a versão que esse ReShade usa):
+
+```bash
+scripts/fetch_deps.sh
+```
+
+Compilar, rodar os testes e juntar os arquivos em `dist/`:
+
+```bash
+scripts/build.sh
+```
+
+O script roda os testes do leitor de notação no Linux (com AddressSanitizer) e depois compila `kof_combos.addon64` com clang-cl.
+
+## Windows (Visual Studio)
+
+Com o Visual Studio 2022 (com "Desenvolvimento para desktop com C++") e o Git instalados, rode `scripts/fetch_deps.sh` pelo Git Bash e depois:
+
+```
+cmake -S . -B build -A x64
+cmake --build build --config Release
+```
+
+A DLL sai em `build\Release\kof_combos.addon64`.
+
+## Atualizar o ReShade
+
+O addon só funciona com a versão do ImGui que o ReShade usa (o cabeçalho `reshade_overlay.hpp` confere isso na compilação). Para trocar de versão, mude `RESHADE_TAG` e `IMGUI_COMMIT` em `scripts/fetch_deps.sh`. O commit do ImGui é o do submódulo `deps/imgui` na tag do ReShade:
+
+```bash
+git ls-remote https://github.com/crosire/reshade.git refs/tags/vX.Y.Z
+# depois, no clone dessa tag: git ls-tree HEAD deps/imgui
+```
+
+## Estrutura
+
+| Arquivo | O que faz |
+|---|---|
+| `src/notation.*` | quebra a notação em setas, botões e conectores (portátil) |
+| `src/combofile.*` | lê o `kof-combos.txt` (portátil; aceita UTF-8 e o "ANSI" do Bloco de Notas) |
+| `src/addon.cpp` | addon do ReShade: desenho, atalhos e a aba de ajustes |
+| `tests/test_main.cpp` | testes do leitor, com notações reais da SuperCombo Wiki |
+| `combos/kof-combos.txt` | arquivo de exemplo, embutido na DLL e criado na primeira vez que o addon roda |
