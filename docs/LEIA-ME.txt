@@ -11,8 +11,9 @@ O guia completo, passo a passo, está em "COMO INSTALAR.html"
    KOFXV\Binaries\Win64\KOFXV-Win64-Shipping.exe e "DirectX 10/11/12".
    No Linux: veja a seção "Instalar no Linux" do guia.
 
-3. Copie os dois arquivos da pasta "Arquivos do mod"
-   (kof_combos.addon64 e kof-guia.txt) para a pasta
+3. Copie todos os arquivos da pasta "Arquivos do mod"
+   (kof_combos.addon64, kof-guia.txt, Lato-Medium.ttf e OFL-Lato.txt)
+   para a pasta
    KOFXV\Binaries\Win64 do jogo, onde ficou o dxgi.dll.
 
 4. Abra o jogo, aperte Shift+F9 para configurar seus botões

@@ -11,7 +11,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Parte portátil: notação e arquivo de combos.
-add_library(kofc_core STATIC src/notation.cpp src/combofile.cpp src/inputs.cpp src/tracker.cpp src/library.cpp src/hotkeys.cpp src/characters.cpp)
+add_library(kofc_core STATIC src/notation.cpp src/combofile.cpp src/inputs.cpp src/tracker.cpp src/library.cpp src/hotkeys.cpp src/characters.cpp src/inifile.cpp)
 target_include_directories(kofc_core PUBLIC src)
 if(MSVC)
 	target_compile_options(kofc_core PUBLIC /utf-8 /W4)

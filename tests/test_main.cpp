@@ -5,6 +5,7 @@
 #include "library.hpp"
 #include "hotkeys.hpp"
 #include "characters.hpp"
+#include "inifile.hpp"
 #include "notation.hpp"
 
 #include <cstdio>
@@ -698,6 +699,28 @@ static void test_characters()
 	EXPECT_EQ(std::to_string(missing), "0");
 }
 
+// Ajuste do ReShade.ini (fonte Lato)
+static void test_inifile()
+{
+	using namespace kofc;
+	const std::string base = "[GENERAL]\nA=1\n\n[STYLE]\nAlpha=1.0\nFont=\nFontSize=13\n\n[ZED]\nFont=x\n";
+	const std::string out = ini_set_if_empty(base, "STYLE", "Font", "S:\\Jogo\\Lato-Medium.ttf");
+	EXPECT_EQ(ini_get(out, "STYLE", "Font"), "S:\\Jogo\\Lato-Medium.ttf");
+	EXPECT_EQ(ini_get(out, "ZED", "Font"), "x"); // outra seção não muda
+	EXPECT_EQ(ini_get(out, "STYLE", "FontSize"), "13");
+	EXPECT_EQ(std::to_string(out.size() - base.size()), std::to_string(std::string("S:\\Jogo\\Lato-Medium.ttf").size()));
+	// já tem fonte escolhida: não mexe
+	const std::string mine = "[STYLE]\nFont=C:\\minha.ttf\n";
+	EXPECT_EQ(ini_set_if_empty(mine, "STYLE", "Font", "S:\\x.ttf"), mine);
+	// sem a chave: entra logo depois do cabeçalho
+	EXPECT_EQ(ini_set_if_empty("[STYLE]\nAlpha=1\n", "STYLE", "Font", "f.ttf"), "[STYLE]\nFont=f.ttf\nAlpha=1\n");
+	// sem a seção: vai no fim
+	EXPECT_EQ(ini_set_if_empty("[INPUT]\nK=1\n", "STYLE", "Font", "f.ttf"), "[INPUT]\nK=1\n\n[STYLE]\nFont=f.ttf\n");
+	EXPECT_EQ(ini_set_if_empty("", "STYLE", "Font", "f.ttf"), "[STYLE]\nFont=f.ttf\n");
+	// CRLF continua CRLF; vírgula vira ",,"
+	EXPECT_EQ(ini_set_if_empty("[STYLE]\r\nFont=\r\n", "STYLE", "Font", "a,b.ttf"), "[STYLE]\r\nFont=a,,b.ttf\r\n");
+}
+
 int main()
 {
 	test_shared_cases();
@@ -712,6 +735,7 @@ int main()
 	test_guide_file();
 	test_hotkeys();
 	test_characters();
+	test_inifile();
 	std::printf("%d de %d verificações passaram\n", g_total - g_failed, g_total);
 	return g_failed == 0 ? 0 : 1;
 }

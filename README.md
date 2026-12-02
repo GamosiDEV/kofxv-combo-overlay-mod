@@ -25,7 +25,7 @@ O pacote já traz os combos do guia (`kof-guia.txt`). O ReShade é baixado à pa
 1. Rode o instalador do ReShade com add-ons e escolha o executável do KOF XV. É o `.exe` do jogo dentro da pasta `Binaries\Win64` da instalação, não o atalho da Steam.
 2. Quando ele perguntar a API gráfica, escolha **DirectX 10/11/12**.
 3. Na lista de efeitos, pode pular tudo: o overlay não precisa de nenhum.
-4. Copie `kof_combos.addon64`, `kof-combos.txt` e `kof-guia.txt` para a **mesma pasta onde o instalador colocou o `dxgi.dll`** (a pasta do `.exe`).
+4. Copie `kof_combos.addon64`, `kof-combos.txt`, `kof-guia.txt` e `Lato-Medium.ttf` (com a licença `OFL-Lato.txt`) para a **mesma pasta onde o instalador colocou o `dxgi.dll`** (a pasta do `.exe`). A Lato é a letra da caixa: na primeira vez o mod põe essa letra no campo Font do ReShade, se ele estiver vazio, e ela vale a partir da segunda vez que o jogo abre.
 5. Abra o jogo. Uma faixa do ReShade aparece no topo por alguns segundos. Aperte **Home** para abrir o menu e confira, na aba **Add-ons**, se "KOF Combos" está marcado.
 
 ## Instalar no Linux (Steam com Proton)
@@ -40,7 +40,7 @@ O instalador do ReShade é um programa de Windows. O jeito mais simples é tirar
    ```
 
 3. Na Steam, clique com o botão direito no KOF XV > **Gerenciar** > **Explorar arquivos locais** e entre na pasta `Binaries/Win64` (onde está o `.exe` do jogo).
-4. Copie para lá o `ReShade64.dll` **renomeado para `dxgi.dll`**, mais o `kof_combos.addon64`, o `kof-combos.txt` e o `kof-guia.txt`.
+4. Copie para lá o `ReShade64.dll` **renomeado para `dxgi.dll`**, mais o `kof_combos.addon64`, o `kof-combos.txt`, o `kof-guia.txt`, o `Lato-Medium.ttf` e o `OFL-Lato.txt`.
 5. Na Steam, botão direito no KOF XV > **Propriedades** > **Opções de inicialização**, coloque:
 
    ```

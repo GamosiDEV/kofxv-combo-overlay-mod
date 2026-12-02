@@ -29,6 +29,7 @@
 #include "hotkeys.hpp"
 #include "gamestate.hpp"
 #include "characters.hpp"
+#include "inifile.hpp"
 
 extern "C" __declspec(dllexport) const char *NAME = "KOF Combos";
 extern "C" __declspec(dllexport) const char *DESCRIPTION =
@@ -108,6 +109,12 @@ struct State {
 	float scale = 1.0f;
 	float opacity = 0.90f;
 	bool compact = false; // caixa compacta: só o combo, os passos e a situação
+
+	// Letra Lato: o addon põe no ReShade uma vez (se o campo Font estiver vazio) e confere ao fechar,
+	// porque o ReShade regrava a configuração dele ao sair e apagaria o valor.
+	bool font_auto_done = false;
+	std::string font_pending; // caminho gravado nesta sessão (vale ao abrir o jogo de novo)
+	ULONGLONG font_notice_until = 0;
 	float pos_x = 0.02f; // canto superior esquerdo da caixa (ela cresce para a direita e para baixo)
 	float pos_y = 0.55f;
 
@@ -253,6 +260,7 @@ void save_config()
 	reshade::set_config_value(nullptr, kSection, "Scale", g.scale);
 	reshade::set_config_value(nullptr, kSection, "Opacity", g.opacity);
 	reshade::set_config_value(nullptr, kSection, "Compact", g.compact);
+	reshade::set_config_value(nullptr, kSection, "FontAutoSet", g.font_auto_done);
 	reshade::set_config_value(nullptr, kSection, "PanelLeft", g.pos_x);
 	reshade::set_config_value(nullptr, kSection, "PanelTop", g.pos_y);
 	if (const kofc::LibraryCharacter *c = current_character()) {
@@ -286,6 +294,7 @@ void load_config()
 	reshade::get_config_value(nullptr, kSection, "Scale", g.scale);
 	reshade::get_config_value(nullptr, kSection, "Opacity", g.opacity);
 	reshade::get_config_value(nullptr, kSection, "Compact", g.compact);
+	reshade::get_config_value(nullptr, kSection, "FontAutoSet", g.font_auto_done);
 	reshade::get_config_value(nullptr, kSection, "PanelLeft", g.pos_x);
 	reshade::get_config_value(nullptr, kSection, "PanelTop", g.pos_y);
 	char name[256] = {};
@@ -1458,6 +1467,48 @@ void draw_chips(ImDrawList *dl, const std::vector<Chip> &chips, ImVec2 origin, f
 	}
 }
 
+// ---------------------------------------------------------------- letra Lato
+
+std::wstring lato_path() { return module_dir() + L"Lato-Medium.ttf"; }
+
+std::string reshade_font()
+{
+	char buf[1024] = {};
+	size_t n = sizeof(buf);
+	if (!reshade::get_config_value(nullptr, "STYLE", "Font", buf, &n)) return std::string();
+	return std::string(buf, strnlen(buf, sizeof(buf)));
+}
+
+// Primeira vez: se o ReShade está com a letra padrão e a Lato veio junto, passa a usar a Lato.
+void setup_font()
+{
+	if (g.font_auto_done) return;
+	g.font_auto_done = true;
+	const std::wstring font = lato_path();
+	if (GetFileAttributesW(font.c_str()) != INVALID_FILE_ATTRIBUTES && reshade_font().empty()) {
+		g.font_pending = to_utf8(font);
+		reshade::set_config_value(nullptr, "STYLE", "Font", g.font_pending.c_str());
+		g.font_notice_until = GetTickCount64() + 30000;
+		reshade::log::message(reshade::log::level::info, ("Letra Lato configurada no ReShade: " + g.font_pending).c_str());
+	}
+	save_config();
+}
+
+// Ao fechar: o ReShade já gravou a configuração dele; se apagou a letra, põe de novo direto no arquivo.
+void finish_font()
+{
+	if (g.font_pending.empty()) return;
+	const std::wstring ini_path = module_dir() + L"ReShade.ini";
+	std::string text;
+	if (!read_file(ini_path, text)) return;
+	const std::string fixed = kofc::ini_set_if_empty(text, "STYLE", "Font", g.font_pending);
+	if (fixed == text) return;
+	if (FILE *f = _wfopen(ini_path.c_str(), L"wb")) {
+		fwrite(fixed.data(), 1, fixed.size(), f);
+		fclose(f);
+	}
+}
+
 // ---------------------------------------------------------------- dados da luta
 
 bool game_live() { return g.game_data && g.game.supported && g.game.in_battle; }
@@ -1523,6 +1574,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	if (!g.config_loaded) {
 		g.config_loaded = true;
 		load_config();
+		setup_font();
 	}
 	poll_file(false);
 	update_key_capture(rt);
@@ -1870,6 +1922,8 @@ void on_overlay(reshade::api::effect_runtime *rt)
 		if (g.unknown_id != 0 && game_live())
 			rows.push_back(text_row(std::string("N\xC3\xA3o sei quem \xC3\xA9 o personagem ") + kofc::chara_code(g.unknown_id) +
 				" do jogo. Diga no menu: Home > Add-ons > KOF Combos > Dados da luta.", hdr, pal::bad, max_body, gap * 0.5f));
+		if (GetTickCount64() < g.font_notice_until)
+			rows.push_back(text_row("Letra nova (Lato) configurada: ela aparece a partir da pr\xC3\xB3xima vez que voc\xC3\xAA abrir o jogo.", hdr, pal::gold, max_body, gap * 0.5f));
 		if (g.memory && g.mapping.entries.empty())
 			rows.push_back(text_row("Modo mem\xC3\xB3ria precisa dos bot\xC3\xB5" "es configurados (" + key_label(kofc::Action::Calibrate) + ").", body_font, pal::bad, max_body, gap * 0.5f));
 	}
@@ -2696,8 +2750,13 @@ void on_settings(reshade::api::effect_runtime *rt)
 		// então mostra o caminho da Lato que vem no pacote para a pessoa colar em Settings > Font.
 		ImGui::Separator();
 		ImGui::TextUnformatted("Letra mais bonita (opcional)");
-		const std::wstring font = module_dir() + L"Lato-Medium.ttf";
-		if (GetFileAttributesW(font.c_str()) == INVALID_FILE_ATTRIBUTES) {
+		const std::wstring font = lato_path();
+		const std::string current_font = reshade_font();
+		if (!g.font_pending.empty()) {
+			ImGui::TextWrapped("A Lato foi configurada agora. Ela aparece a partir da próxima vez que você abrir o jogo.");
+		} else if (!current_font.empty() && current_font == to_utf8(font)) {
+			ImGui::TextWrapped("Usando a Lato, que vem com o mod. Para voltar à letra padrão, apague o campo Font na aba Settings do ReShade.");
+		} else if (GetFileAttributesW(font.c_str()) == INVALID_FILE_ATTRIBUTES) {
 			ImGui::TextDisabled("Coloque o arquivo Lato-Medium.ttf (vem no pacote do mod) na pasta do jogo, junto do kof_combos.addon64.");
 		} else {
 			const std::string font_utf8 = to_utf8(font);
@@ -2765,6 +2824,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID)
 		reshade::register_overlay(nullptr, on_settings);
 		break;
 	case DLL_PROCESS_DETACH:
+		finish_font();
 		reshade::unregister_event<reshade::addon_event::reshade_overlay>(on_overlay);
 		reshade::unregister_overlay(nullptr, on_settings);
 		reshade::unregister_addon(module);
