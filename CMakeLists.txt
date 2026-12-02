@@ -41,7 +41,7 @@ if(WIN32)
 	enable_language(RC)
 	configure_file(cmake/version.rc.in "${CMAKE_BINARY_DIR}/generated/version.rc" @ONLY)
 
-	add_library(kof_combos SHARED src/addon.cpp "${CMAKE_BINARY_DIR}/generated/version.rc")
+	add_library(kof_combos SHARED src/addon.cpp src/gamestate.cpp "${CMAKE_BINARY_DIR}/generated/version.rc")
 	target_include_directories(kof_combos SYSTEM PRIVATE "${RESHADE_DIR}/include" "${IMGUI_DIR}")
 	target_include_directories(kof_combos PRIVATE "${CMAKE_BINARY_DIR}/generated")
 	target_compile_definitions(kof_combos PRIVATE _CRT_SECURE_NO_WARNINGS)

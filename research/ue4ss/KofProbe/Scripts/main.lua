@@ -1,4 +1,4 @@
--- KofProbe (pesquisa, só leitura). Versão 3.
+-- KofProbe (pesquisa, só leitura). Versão 4: a v3 mais os nomes dos personagens (GetCharaNameString).
 --
 -- A planta das classes (v2) mostrou que a lógica de luta da SNK fica fora dos objetos da Unreal, mas a
 -- tela da luta pega os dados por funções com nome em UBattleHudValueGetter (UMiddleHUDWidget herda dela):
@@ -87,9 +87,27 @@ local function sample()
 	end
 end
 
+-- Nomes de todos os códigos de personagem, pela função do próprio jogo (uma vez)
+local names_done = false
+local function dump_names()
+	local sub = FindFirstOf("DebugGameInstanceSubsystem")
+	if sub == nil or not sub:IsValid() then return end
+	names_done = true
+	log("Nomes dos personagens (GetCharaNameString):")
+	for id = 0, 67 do
+		local out = {}
+		local ok = pcall(function() sub:GetCharaNameString(id, out) end)
+		local name = ok and out.CharaName ~= nil and (pcall(function() return out.CharaName:ToString() end) and out.CharaName:ToString()) or "?"
+		log(string.format("  nome %d %s = %s", id, CHARA[id] or "?", tostring(name)))
+	end
+end
+
 LoopAsync(100, function()
-	ExecuteInGameThread(function() pcall(sample) end)
+	ExecuteInGameThread(function()
+		if not names_done then pcall(dump_names) end
+		pcall(sample)
+	end)
 	return false
 end)
 
-log("Carregado (v3). Entre no modo Treino e faça golpes e combos; o log registra o que muda.")
+log("Carregado (v4). Entre no modo Treino e faça golpes e combos; o log registra o que muda.")

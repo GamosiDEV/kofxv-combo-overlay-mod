@@ -27,6 +27,7 @@
 #include "tracker.hpp"
 #include "library.hpp"
 #include "hotkeys.hpp"
+#include "gamestate.hpp"
 
 extern "C" __declspec(dllexport) const char *NAME = "KOF Combos";
 extern "C" __declspec(dllexport) const char *DESCRIPTION =
@@ -84,6 +85,11 @@ struct State {
 	// Modo memória: a caixa some enquanto você executa o combo e volta quando termina (certo ou errado)
 	bool memory = false;
 	int memory_after = 1; // some depois de quantos golpes do combo
+
+	// Pesquisa: registra no ReShade.log o que o addon lê da luta (GameDiagnostics=1 no ReShade.ini)
+	bool game_diag = false;
+	std::string game_diag_key;
+	ULONGLONG game_diag_last = 0;
 
 	bool config_loaded = false;
 	bool visible = true;
@@ -268,6 +274,7 @@ void load_config()
 	reshade::get_config_value(nullptr, kSection, "Combo", g.wanted_combo);
 	reshade::get_config_value(nullptr, kSection, "UseGuide", g.use_guide);
 	reshade::get_config_value(nullptr, kSection, "MemoryMode", g.memory);
+	reshade::get_config_value(nullptr, kSection, "GameDiagnostics", g.game_diag);
 	reshade::get_config_value(nullptr, kSection, "MemoryHideAfter", g.memory_after);
 	g.memory_after = std::clamp(g.memory_after, 1, 3);
 	reshade::get_config_value(nullptr, kSection, "ShowDetails", g.show_details);
@@ -1203,6 +1210,20 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	poll_file(false);
 	update_key_capture(rt);
 	handle_keys(rt);
+
+	// Pesquisa: o que dá para ler da luta (só leitura de memória)
+	if (g.game_diag && GetTickCount64() - g.game_diag_last >= 250) {
+		g.game_diag_last = GetTickCount64();
+		const kofc_game::Snapshot gs = kofc_game::read();
+		std::string key = std::to_string(gs.supported) + std::to_string(gs.in_battle);
+		for (int i = 0; i < 2; ++i)
+			key += '|' + std::to_string(gs.chara_id[i]) + ',' + std::to_string(gs.combo[i]);
+		key += gs.x[0] < gs.x[1] ? "|P1esq" : "|P1dir";
+		if (key != g.game_diag_key) {
+			g.game_diag_key = key;
+			reshade::log::message(reshade::log::level::info, kofc_game::diagnostics(gs).c_str());
+		}
+	}
 
 	const kofc::LibraryCharacter *ch = current_character();
 	const kofc::LibraryCombo *entry = current_entry();
