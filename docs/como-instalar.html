@@ -56,7 +56,8 @@ footer { margin-top: 48px; color: var(--mut); font-size: .92rem; }
 <body>
 <main>
 <h1>Como instalar o KOF Combos</h1>
-<p class="sub">Overlay de combos para o The King of Fighters XV. Versão 0.2.0. Funciona no Windows e no Linux (Steam com Proton).</p>
+<p class="sub">Overlay de combos para o The King of Fighters XV. Versão 0.3.0. Funciona no Windows e no Linux (Steam com Proton).</p>
+<div class="note"><strong>Já tem uma versão anterior do mod instalada?</strong> Não precisa fazer tudo de novo: vá direto para <a href="#atualizar">Atualizar</a>.</div>
 
 <div class="toc">
 	<strong>Neste guia</strong>
@@ -85,7 +86,7 @@ footer { margin-top: 48px; color: var(--mut); font-size: .92rem; }
 <h2 id="windows">2. Instalar no Windows</h2>
 <ol class="steps">
 	<li>
-		<p><strong>Extraia este pacote.</strong> Se você ainda está com o arquivo <code>.zip</code>, clique nele com o botão direito, escolha <strong>Extrair tudo...</strong> e confirme. Vai aparecer a pasta <span class="path">KOF-Combos-v0.2.0</span>, com a pasta <span class="path">Arquivos do mod</span> dentro.</p>
+		<p><strong>Extraia este pacote.</strong> Se você ainda está com o arquivo <code>.zip</code>, clique nele com o botão direito, escolha <strong>Extrair tudo...</strong> e confirme. Vai aparecer a pasta <span class="path">KOF-Combos-v0.3.0</span>, com a pasta <span class="path">Arquivos do mod</span> dentro.</p>
 	</li>
 	<li>
 		<p><strong>Baixe o ReShade com add-ons.</strong> Entre em <a href="https://reshade.me">reshade.me</a>, desça até a parte de download e clique no botão <strong>Download ReShade ... with full add-on support</strong>. O arquivo baixado se chama algo como <code>ReShade_Setup_6.8.0_Addon.exe</code>.</p>
@@ -109,11 +110,13 @@ footer { margin-top: 48px; color: var(--mut); font-size: .92rem; }
 		<p>Na pasta do jogo agora tem um <code>dxgi.dll</code> e um <code>ReShade.ini</code>. Isso é o ReShade instalado.</p>
 	</li>
 	<li>
-		<p><strong>Copie os arquivos do mod.</strong> Abra a pasta <span class="path">Arquivos do mod</span> deste pacote, selecione todos os arquivos (<code>kof_combos.addon64</code>, <code>kof-guia.txt</code>, <code>Lato-Medium.ttf</code> e <code>OFL-Lato.txt</code>), copie e cole na pasta do jogo, a mesma onde apareceu o <code>dxgi.dll</code>. O <code>Lato-Medium.ttf</code> é a letra da caixa: na primeira vez que você abrir o jogo o mod configura essa letra, e ela aparece a partir da segunda vez.</p>
-		<div class="note">Se o Windows estiver escondendo as extensões, o <code>kof_combos.addon64</code> pode aparecer só como "kof_combos". Tudo bem: copie mesmo assim.</div>
+		<p><strong>Copie os arquivos do mod.</strong> Abra a pasta <span class="path">Arquivos do mod</span> deste pacote, selecione todos os arquivos (<code>kof_combos.addon64</code>, <code>kof-guia.txt</code>, <code>Lato-Medium.ttf</code> e <code>OFL-Lato.txt</code>), copie e cole na pasta do jogo, a mesma onde apareceu o <code>dxgi.dll</code>. O <code>Lato-Medium.ttf</code> é a letra da caixa.</p>
+		<p>Na pasta do jogo devem ficar, juntos: <code>KOFXV-Win64-Shipping.exe</code>, <code>dxgi.dll</code>, <code>ReShade.ini</code>, <code>kof_combos.addon64</code>, <code>kof-guia.txt</code>, <code>Lato-Medium.ttf</code> e <code>OFL-Lato.txt</code> (além dos outros arquivos do jogo).</p>
+		<div class="note">Se o Windows estiver escondendo as extensões, os arquivos podem aparecer sem o final (por exemplo "kof_combos" e "Lato-Medium"). Tudo bem: copie mesmo assim. Se ele perguntar se quer substituir um arquivo, escolha <strong>Substituir</strong>.</div>
 	</li>
 	<li>
 		<p><strong>Abra o jogo.</strong> Abra o KOF XV pela Steam como sempre. Nos primeiros segundos aparece uma faixa do ReShade no topo da tela. Aperte <kbd>Home</kbd> para abrir o menu do ReShade, vá na aba <strong>Add-ons</strong> e confira se <strong>KOF Combos</strong> está na lista e marcado.</p>
+		<p><strong>A letra:</strong> na primeira vez, a caixa ainda aparece com a letra padrão do ReShade (quadradinha) e avisa "Letra nova (Lato) configurada". <strong>Feche o jogo e abra de novo</strong>: a partir da segunda vez, a letra fica bonita.</p>
 		<p>Pronto! Siga para o <a href="#primeiro-uso">primeiro uso</a>.</p>
 	</li>
 </ol>
@@ -142,7 +145,7 @@ footer { margin-top: 48px; color: var(--mut); font-size: .92rem; }
 		<p><strong>Avise o Proton para usar o ReShade.</strong> Na Steam: botão direito no KOF XV &gt; <strong>Propriedades</strong> &gt; <strong>Geral</strong> &gt; <strong>Opções de inicialização</strong>. Cole exatamente:</p>
 		<pre><code>WINEDLLOVERRIDES="dxgi=n,b" %command%</code></pre>
 	</li>
-	<li><p><strong>Abra o jogo.</strong> A faixa do ReShade aparece no topo. Aperte <kbd>Home</kbd>, vá na aba <strong>Add-ons</strong> e confira se <strong>KOF Combos</strong> está lá.</p></li>
+	<li><p><strong>Abra o jogo.</strong> A faixa do ReShade aparece no topo. Aperte <kbd>Home</kbd>, vá na aba <strong>Add-ons</strong> e confira se <strong>KOF Combos</strong> está lá. Na primeira vez a letra ainda é a padrão: feche e abra o jogo de novo para ela ficar bonita.</p></li>
 </ol>
 <div class="note"><strong>Teclas F no Linux:</strong> no GNOME, a tecla <kbd>Print Screen</kbd> é usada pelo próprio sistema. Se quiser tirar prints pelo ReShade, troque a tecla de captura dele no menu (aba <strong>Settings</strong>).</div>
 
@@ -151,8 +154,8 @@ footer { margin-top: 48px; color: var(--mut); font-size: .92rem; }
 <p>Para o mod saber qual botão do seu controle é o <span class="bt bA">A</span>, o <span class="bt bB">B</span>, o <span class="bt bC">C</span> e o <span class="bt bD">D</span> do jogo:</p>
 <ol class="steps">
 	<li><p>Entre na tela de <strong>configuração de botões</strong> do KOF XV, que mostra qual botão faz o quê.</p></li>
-	<li><p>Aperte <kbd>Shift</kbd>+<kbd>F9</kbd>. A caixa do mod pede: "aperte o botão que é o A (soco fraco)", depois B, C e D. Aperte cada um no seu controle (ou teclado).</p></li>
-	<li><p>Durante uns 15 segundos aparece embaixo o que você aperta, com as letras. Confira se batem com as do jogo. Se errar, é só apertar <kbd>Shift</kbd>+<kbd>F9</kbd> de novo.</p></li>
+	<li><p>Aperte <kbd>Shift</kbd>+<kbd>F9</kbd>. Aparece o cartão <strong>Configurar botões</strong>, com a bolinha do botão e o nome do golpe (por exemplo <span class="bt bA">A</span> Soco fraco). Aperte esse botão no seu controle (ou teclado). Ele pede A, B, C e D, um de cada vez.</p></li>
+	<li><p>No fim aparece "Botões configurados" e, embaixo, o <strong>Histórico</strong> com o que você aperta. Aperte os botões e confira se as letras batem com as do jogo. Se errar, é só apertar <kbd>Shift</kbd>+<kbd>F9</kbd> de novo. <kbd>Esc</kbd> cancela.</p></li>
 </ol>
 <p>Se você jogar no teclado, ele também pede as quatro direções. A configuração fica salva.</p>
 
@@ -165,7 +168,14 @@ footer { margin-top: 48px; color: var(--mut); font-size: .92rem; }
 	<li><kbd>F4</kbd>: mostra <strong>como executar</strong> (passo a passo), a dica e as notas.</li>
 	<li><kbd>F8</kbd>: vira as setas à mão (normalmente elas viram sozinhas, veja abaixo).</li>
 </ul>
-<p>Enquanto você faz o combo no modo Treino, o golpe que você apertou certo fica <strong style="color:#c98a00">amarelo</strong>, e fica <strong style="color:#1f9a52">verde</strong> quando acerta. O próximo fica com uma borda amarela. Quando o combo sai inteiro, aparece "Saiu, acertou tudo!". Se um golpe for defendido ou errar, ele pisca vermelho com "não acertou"; se o combo cair no meio, aparece "o combo caiu".</p>
+<p>No menu (<kbd>Home</kbd> &gt; Add-ons &gt; KOF Combos &gt; aba <strong>Combos</strong>) também dá para <strong>procurar</strong> um combo pelo nome e marcar <strong>favoritos</strong>, que ficam juntos na categoria "Favoritos".</p>
+<p>Na caixa, cada golpe do combo é um bloco. Enquanto você faz o combo no modo Treino:</p>
+<ul>
+	<li>o golpe da vez fica <strong style="color:#c98a00">dourado</strong>, e a linha de baixo diz o que fazer ("Agora ...");</li>
+	<li>o golpe que acertou fica <strong style="color:#1f9a52">verde</strong>, com ✓ (amarelo apagado = apertou, esperando acertar);</li>
+	<li>quando o combo sai inteiro, aparece "✓ Combo concluído";</li>
+	<li>se um golpe for defendido ou errar, ou se o combo cair, o bloco fica vermelho com "!" e a caixa diz o que houve.</li>
+</ul>
 
 <h3>Dados da luta</h3>
 <p>Na versão 2.52.0 do jogo, o mod lê da memória do jogo, sem alterar nada, o personagem de cada lado, a posição na tela e os hits do combo. Com isso:</p>
@@ -179,16 +189,17 @@ footer { margin-top: 48px; color: var(--mut); font-size: .92rem; }
 <h3>Modo memória</h3>
 <p>Aperte <kbd>Shift</kbd>+<kbd>F5</kbd>. Leia o combo; quando você acertar o primeiro golpe, a caixa some, para você fazer o resto de cabeça. Ela volta quando você termina, mostrando se saiu ou em que golpe você parou.</p>
 
-<h3>Mudar a posição, o tamanho e os atalhos</h3>
-<p>Aperte <kbd>Home</kbd> &gt; aba <strong>Add-ons</strong> &gt; <strong>KOF Combos</strong>. Lá estão:</p>
+<h3>Mudar a caixa de lugar, o tamanho e os atalhos</h3>
+<p>Aperte <kbd>Home</kbd> &gt; aba <strong>Add-ons</strong> &gt; <strong>KOF Combos</strong>. O menu do mod tem abas: Combos, Treino, Controle, Dados da luta, Meus combos, Aparência e Atalhos.</p>
 <ul>
-	<li>em "Aparência e posição", a posição da caixa (ela cresce para a direita, então dá para deixá-la no lado esquerdo da tela), o tamanho e a transparência;</li>
-	<li>em "Atalhos", a troca de qualquer tecla;</li>
-	<li>o editor para criar os seus combos.</li>
+	<li><strong>Mudar de lugar:</strong> com esse menu aberto, clique na caixa na tela e arraste. Ela cresce para a direita e para baixo, então dá para deixá-la no lado esquerdo da tela.</li>
+	<li>aba <strong>Aparência</strong>: tamanho e fundo da caixa;</li>
+	<li>aba <strong>Atalhos</strong>: troca de qualquer tecla;</li>
+	<li>aba <strong>Meus combos</strong>: o editor para criar os seus combos.</li>
 </ul>
 
 <h3>Criar os seus combos</h3>
-<p>Dentro do jogo, use o editor no menu (<kbd>Home</kbd> &gt; Add-ons &gt; KOF Combos &gt; <strong>Adicionar e editar combos</strong>). Fora do jogo, abra o <span class="path">Editor de combos/editor-de-combos.html</span> no navegador. Os seus combos ficam no <code>kof-combos.txt</code>, na pasta do jogo; ele é criado sozinho na primeira vez.</p>
+<p>Dentro do jogo, use o editor no menu (<kbd>Home</kbd> &gt; Add-ons &gt; KOF Combos &gt; aba <strong>Meus combos</strong>). Fora do jogo, abra o <span class="path">Editor de combos/editor-de-combos.html</span> no navegador. Os seus combos ficam no <code>kof-combos.txt</code>, na pasta do jogo; ele é criado sozinho na primeira vez.</p>
 
 <h2 id="atalhos">5. Atalhos</h2>
 <p>Estes são os padrões. Todos podem ser trocados em <kbd>Home</kbd> &gt; Add-ons &gt; KOF Combos &gt; <strong>Atalhos</strong>, e a própria caixa mostra os atuais no rodapé.</p>
@@ -246,7 +257,8 @@ footer { margin-top: 48px; color: var(--mut); font-size: .92rem; }
 				<li>Ficou amarelo e não verde: o golpe saiu mas não acertou (defendido ou errou).</li>
 			</ul>
 		</td></tr>
-		<tr><td>Não aparecem os combos do guia.</td><td>Confira se o <code>kof-guia.txt</code> está na pasta do jogo, e se "Mostrar os combos do guia" está marcado no menu.</td></tr>
+		<tr><td>A letra da caixa está quadradinha.</td><td>Feche o jogo e abra de novo: a letra nova vale a partir da segunda vez. Se continuar, confira se o <code>Lato-Medium.ttf</code> está na pasta do jogo e veja a aba <strong>Aparência</strong> do menu do mod.</td></tr>
+		<tr><td>Não aparecem os combos do guia.</td><td>Confira se o <code>kof-guia.txt</code> está na pasta do jogo, e se "Mostrar os combos do guia" está marcado no menu (aba Combos).</td></tr>
 	</tbody>
 </table>
 

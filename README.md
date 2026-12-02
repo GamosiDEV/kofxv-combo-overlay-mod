@@ -4,7 +4,7 @@ Mostra na tela, durante o treino, os combos que você escreveu num arquivo de te
 
 É um addon do [ReShade](https://reshade.me): o desenho sai pela própria imagem do jogo. Por isso funciona igual no Windows e no Linux (Proton), inclusive em tela cheia. O addon não lê nem altera a memória do jogo.
 
-> **Estado:** testado no KOF XV (versão 2.52.0) no Linux com Proton, onde o jogo roda em DirectX 11. Funcionam: o overlay, os ajustes, a configuração de botões, a marcação dos passos e os combos do guia. Ainda não foi testado no Windows.
+> **Estado:** testado no KOF XV (versão 2.52.0) no Linux com Proton, onde o jogo roda em DirectX 11. Funcionam: o overlay, os ajustes, a configuração de botões, a marcação dos passos e os combos do guia. Ainda não foi testado no Windows. A versão 0.3.0 (visual novo, menu em abas, busca, favoritos e letra Lato) está em teste.
 
 
 ## Baixar e instalar
@@ -72,7 +72,7 @@ Comentários, acentos e a formatação do arquivo são mantidos. Enquanto você 
 
 ## Adicionar combos pelo jogo
 
-Com o jogo aberto, aperte **Home** > aba **Add-ons** > **KOF Combos** > **Adicionar e editar combos**:
+Com o jogo aberto, aperte **Home** > aba **Add-ons** > **KOF Combos** > aba **Meus combos**:
 
 1. **Personagem:** escreva o nome, ou escolha na setinha um que já está no arquivo. Se não existir, ele é criado.
 2. **Nome do combo:** opcional. Vazio vira "Combo 1", "Combo 2"...
@@ -161,7 +161,7 @@ O histórico aparece sozinho durante a configuração dos botões e fica mais 15
 
 Para o overlay saber qual botão do seu controle é o A, o B, o C e o D, ele precisa de uma calibração. O KOF XV deixa trocar os botões e guarda isso num save criptografado, então o overlay não consegue ler a configuração do jogo.
 
-1. Com o controle na mão, aperte **Shift+F9** (ou Home > Add-ons > KOF Combos > Controle > **Configurar botões**).
+1. Com o controle na mão, aperte **Shift+F9** (ou Home > Add-ons > KOF Combos > aba **Controle** > **Configurar botões**).
 2. O overlay pede: "aperte o botão que é o A no seu jogo", depois B, C e D.
 3. Para não errar, faça isso na **tela de configuração de botões do KOF XV**, que mostra qual botão é qual. O overlay aparece por cima dela.
 4. Para conferir, aperte os botões no button check do jogo e veja se as letras no histórico batem.
@@ -180,12 +180,12 @@ Mais detalhes:
 ## Marcar os passos enquanto você executa
 
 Com os botões configurados, o overlay acompanha o combo da tela:
-- o passo que você já fez fica **verde**;
-- o próximo fica com **borda amarela**;
-- quando o combo sai inteiro, tudo pisca verde ("Saiu!");
+- cada golpe do combo vira um bloco; o da vez fica **dourado** e a linha de baixo diz o que fazer ("Agora ...");
+- o golpe que acertou fica **verde** com ✓ (sem os dados da luta, verde = apertou certo);
+- quando o combo sai inteiro, aparece "✓ Combo concluído";
 - se você parar no meio (mais de 1,5 s sem o próximo golpe) ou recomeçar pelo primeiro golpe, o passo onde parou pisca **vermelho**.
 
-Embaixo do combo aparece "Completos: X de Y". No menu (Home > Add-ons > KOF Combos > Controle) aparece também em que passo você mais para, com o botão de zerar a contagem. A contagem recomeça quando você troca de combo, e dá para desligar a marcação no menu.
+Embaixo do combo aparece "Completos: X de Y". No menu (Home > Add-ons > KOF Combos > aba **Treino**) aparece também em que passo você mais para, com o botão de zerar a contagem. A contagem recomeça quando você troca de combo, e dá para desligar a marcação no menu.
 
 Como ele confere cada passo:
 - **Botões juntos:** como AC, valem com até uns 4 quadros de diferença. P vale A ou C, e K vale B ou D.
@@ -203,7 +203,7 @@ O overlay lê três coisas da memória do jogo, sem alterar nada: o personagem d
 - **O lado vira sozinho:** quando você passa para o outro lado do adversário, as setas viram. Usar o F8 desliga o automático; para voltar, marque a opção no menu.
 - **A lista vai para o personagem que você está jogando**, mantendo a categoria de barras.
 
-Tudo fica em Home > Add-ons > KOF Combos > **Dados da luta**, onde você também escolhe se é o jogador 1 ou 2.
+Tudo fica em Home > Add-ons > KOF Combos > aba **Dados da luta**, onde você também escolhe se é o jogador 1 ou 2.
 
 **Quem é cada personagem:** o jogo identifica os personagens por códigos (KYO, IOR...). Nove foram conferidos no jogo (Shun'ei, Meitenkun, Benimaru, Heidern, Isla, Dolores, Terry, Leona e Ash). Os outros 30 do elenco base seguem a ordem dos times do jogo, que bate com o guia, mas ainda não foram conferidos: o menu mostra "ainda não conferido" e tem o botão **Está certo** e a lista **Quem é** para corrigir. Os personagens de DLC o overlay não sabe: na primeira vez, ele pede para você escolher quem é, e lembra.
 
@@ -214,7 +214,7 @@ Só funciona na versão 2.52.0 do jogo. Em outra versão, a leitura se desliga s
 Para decorar o combo em vez de ficar lendo a tela. Ligue com **Shift+F5** ou no menu.
 1. A caixa mostra o combo para você ler.
 2. Quando você acerta o primeiro golpe, ela some.
-3. Ela volta quando você termina, certo ou errado: pisca "Saiu!" ou mostra em vermelho o golpe onde você parou.
+3. Ela volta quando você termina, certo ou errado: mostra "✓ Combo concluído" ou, em vermelho, o golpe onde você parou.
 
 No menu dá para escolher se ela some depois de 1, 2 ou 3 golpes. O modo memória precisa dos botões configurados (Shift+F9), porque é a marcação dos passos que sabe quando o combo começou e terminou.
 
@@ -234,7 +234,11 @@ No menu dá para escolher se ela some depois de 1, 2 ou 3 golpes. O modo memóri
 | Shift + F9 | configurar os botões (A, B, C, D) |
 | Home | menu do ReShade: na aba Add-ons ficam tamanho, posição, transparência e a lista de combos |
 
-**Todos os atalhos podem ser trocados** em Home > Add-ons > KOF Combos > **Atalhos**: clique em Trocar e aperte a tecla nova (com Ctrl, Shift ou Alt, se quiser). O menu avisa se dois atalhos ficarem iguais, ou se um deles for a tecla do menu ou da captura de tela do ReShade, e tem um botão para voltar aos padrões. Os atalhos atuais também aparecem no rodapé da caixa (dá para esconder no menu). A caixa fica presa pelo canto de cima à esquerda e cresce para a direita e para baixo, então dá para deixá-la no lado esquerdo da tela.
+**Todos os atalhos podem ser trocados** em Home > Add-ons > KOF Combos > **Atalhos**: clique em Trocar e aperte a tecla nova (com Ctrl, Shift ou Alt, se quiser). O menu avisa se dois atalhos ficarem iguais, ou se um deles for a tecla do menu ou da captura de tela do ReShade, e tem um botão para voltar aos padrões. Os atalhos atuais também aparecem no rodapé da caixa (dá para esconder no menu). A caixa fica presa pelo canto de cima à esquerda e cresce para a direita e para baixo, então dá para deixá-la no lado esquerdo da tela. Para mudar a caixa de lugar, abra o menu do mod e arraste a caixa com o mouse.
+
+**Menu do mod** (Home > Add-ons > KOF Combos), em abas: **Combos** (busca em todos os personagens, favoritos, opção de início, como executar), **Treino** (mostrar a caixa, marcação, modo memória, caixa compacta, histórico), **Controle** (botões), **Dados da luta**, **Meus combos** (editor), **Aparência** (tamanho, fundo, letra) e **Atalhos**.
+
+**Letra:** o pacote traz a fonte Lato (licença livre OFL, em `OFL-Lato.txt`). Na primeira vez, o mod põe essa letra no campo Font do ReShade, se ele estiver vazio; ela aparece a partir da segunda vez que o jogo abre.
 
 As escolhas ficam salvas no `ReShade.ini`, na seção `[KOF_COMBOS]`.
 

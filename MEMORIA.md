@@ -133,6 +133,8 @@ Antigo próximo passo: o usuário testa no Treino (acerto, defesa, combo que cai
 
 Teste da reserva (2026-12-02, build `ce1d328`): 8 de 11 e 1 de 3 no 1º combo do Shun'ei; a maioria dos "saiu" com 4 hits, alguns com 3 (repetindo o A, o overlay fica um passo à frente e completa no 3º hit, poucos quadros antes do 4º; aceito, porque segurar o passo seguinte até o hit do anterior criaria vermelhos falsos quando o jogo guarda o botão). Quedas registradas pareciam reais (passo 1 "não acertou", passo 4 "hits voltaram a 0").
 
+- v0.3.0-teste (2026-12-02, pré-lançamento, a pedido do usuário para instalar em casa no Windows): fase 1 partes 1 a 3 (caixa nova, cartões, menu em abas, busca, favoritos, arrastar, letra Lato automática). O usuário NÃO quer executável nem .bat de instalação: só o guia de como pôr os arquivos na pasta. Ainda não testado no Windows nem as partes 3 (menu/busca/favoritos/arrastar).
+
 Pendências: conferir os outros 30 códigos do elenco base; nomes dos DLCs; teste no Windows.
 
 ## Roteiro (combinado com o usuário em 2026-12-02)
