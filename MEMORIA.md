@@ -169,6 +169,7 @@ O usuário não pode deixar este Linux ligado e vai continuar a sessão pela nuv
 - A máquina da nuvem começa vazia: para compilar, refazer o ambiente de `docs/compilar.md` (clang/lld/cmake/ninja + SDK pelo xwin em `~/.local/share/xwin-sdk`; aqui as ferramentas LLVM tinham sufixo `-21`) e rodar `scripts/fetch_deps.sh` (a pasta `third_party/` não vai no git).
 - O jogo não é alcançável da nuvem: o usuário instala pelo guia a partir de um pacote publicado e manda prints e o `ReShade.log` da pasta do jogo (no Windows: `...\steamapps\common\THE KING OF FIGHTERS XV\KOFXV\Binaries\Win64`).
 - Se o `gh` não funcionar na nuvem, passar ao usuário o que ele precisa fazer na página do GitHub (ele se ofereceu).
+- **Compilação automática (GitHub Actions, `.github/workflows/compilar.yml`):** cada push na `main` compila no Windows (Visual Studio, `cmake -A x64`), roda os testes no Windows e no Linux (com ASan/UBSan e o teste do editor em Node) e guarda o pacote em Actions > Artifacts (30 dias). Etiqueta `v*` publica a versão em Releases (com `-` = pré-lançamento; notas em `docs/notas/<etiqueta>.md`). Assim a nuvem não precisa do toolchain nem do `gh` para entregar o pacote: o usuário baixa pela aba Actions. Publicar (enviar etiqueta) continua precisando do ok do usuário.
 - Ficaram só neste Linux (fora do git): `research/local-ue4ss-20261202/` (backup do UE4SS e logs; os resultados estão em `research/NOTAS.md`), `build/`, `dist/`, `third_party/`.
 
 ## Lembretes

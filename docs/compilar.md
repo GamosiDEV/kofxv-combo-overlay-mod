@@ -34,6 +34,14 @@ O script roda os testes do leitor de notação no Linux (com AddressSanitizer) e
 
 Para montar o pacote de uma versão (`dist/KOF-Combos-vX.Y.Z.zip`, com o guia de instalação), rode depois `scripts/package.sh`. A versão vem do `project(... VERSION ...)` do `CMakeLists.txt`, que também vai para dentro da DLL.
 
+## Compilação automática no GitHub (o jeito mais simples)
+
+O arquivo `.github/workflows/compilar.yml` faz o GitHub compilar o addon sozinho numa máquina Windows (Visual Studio), rodar os testes (no Windows e no Linux) e montar o pacote igual ao da versão publicada.
+
+- **A cada envio para a `main`:** abra o repositório no GitHub > aba **Actions** > clique na execução mais recente de **Compilar** (com o ✓ verde) > lá embaixo, em **Artifacts**, baixe o `KOF-Combos-vX.Y.Z`. Precisa estar logado no GitHub. O pacote fica disponível por 30 dias.
+- **Para publicar uma versão:** envie uma etiqueta começando com `v` (por exemplo `git tag v0.4.0 && git push origin v0.4.0`). A execução publica a versão em **Releases** com o zip. Etiqueta com `-` no nome (`v0.4.0-teste`) vira pré-lançamento. Se existir `docs/notas/<etiqueta>.md`, ele vira o texto da versão; senão o GitHub gera um resumo dos commits.
+- Também dá para rodar à mão: aba **Actions** > **Compilar** > **Run workflow**.
+
 ## Windows (Visual Studio)
 
 Com o Visual Studio 2022 (com "Desenvolvimento para desktop com C++") e o Git instalados, rode `scripts/fetch_deps.sh` pelo Git Bash e depois:
