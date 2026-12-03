@@ -204,6 +204,8 @@ O usuário pediu: (1) confirmar cancelamentos, (3) listar combos do guia com tex
 
 O usuário pediu para fechar tudo numa 1.0.0 e deixar o git "bonitinho e organizado" para publicar o mod. Decisões dele: **licença MIT** (LICENSE na raiz, também no zip como LICENÇA.txt; a Lato segue OFL e o kof-guia.txt segue com os créditos do kof-xv-guia e das wikis); **notas de trabalho mantidas, sem dados pessoais**: este arquivo foi movido da raiz para `docs/desenvolvimento/MEMORIA.md` (o CLAUDE.md aponta para cá) e os caminhos do computador dele saíram; **imagens no README**: os prints do ReShade (F12) saem sem a caixa do mod, então foram usados dois prints que ele mandou na conversa (`docs/imagens/combo-concluido.png` e `combo-caiu.png`); **descrição e tópicos do GitHub**: preencher, mostrando o texto antes. Também: README reorganizado (o que faz, imagens, como funciona, desenvolvimento, licença e créditos), `CHANGELOG.md`, modelos de issue em `.github/ISSUE_TEMPLATE/`.
 
+- **v1.0.0 publicada (2026-12-03)**, etiqueta `v1.0.0`, pelo GitHub Actions. Zip conferido (11 itens, com LICENÇA.txt = MIT + AVISOS.md). Página do GitHub: descrição, site (releases/latest) e tópicos preenchidos; licença reconhecida como MIT (LICENSE só com o texto MIT; terceiros em AVISOS.md).
+
 ## Lembretes
 
 - Commits em português, terminando com `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Fazer o push depois de cada etapa: o usuário não quer perder nada.
