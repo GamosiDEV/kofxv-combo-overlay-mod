@@ -2392,6 +2392,18 @@ void on_overlay(reshade::api::effect_runtime *rt)
 				if (g.attempt_flags & kofc_game::kAdvancedCancel) line += " | advanced cancel";
 				if (g.attempt_flags & kofc_game::kClimaxCancel) line += " | climax cancel";
 				reshade::log::message(reshade::log::level::info, line.c_str());
+				// Pesquisa: o que o mod leu do controle/teclado antes da queda (direção na tela, quadros, botões)
+				if (g.game_diag && ev == kofc::ComboTracker::Event::Dropped) {
+					std::string h = "Comandos lidos antes da queda (" + std::to_string(static_cast<int>(ImGui::GetIO().Framerate + 0.5f)) + " quadros/s desenhados):";
+					const auto &en = g.history.entries();
+					const size_t first = en.size() > 30 ? en.size() - 30 : 0;
+					for (size_t i = first; i < en.size(); ++i) {
+						h += " " + std::string(1, en[i].dir);
+						if (en[i].pressed) h += "+" + kofc::buttons_to_string(en[i].pressed);
+						h += "(" + std::to_string(kofc::frames_between(en[i].start_ms, en[i].end_ms)) + ")";
+					}
+					reshade::log::message(reshade::log::level::info, h.c_str());
+				}
 			}
 		}
 	}
@@ -2687,6 +2699,20 @@ void on_overlay(reshade::api::effect_runtime *rt)
 				}
 			}
 
+			// Golpe de dois botões juntos que nem foi reconhecido: talvez a pessoa use um atalho do jogo (ex.: L = CD)
+			if (tracking && result_shown && g.flash == 2 && g.flash_step >= 0 && static_cast<size_t>(g.flash_step) < steps.size()) {
+				const kofc::Step &st = steps[static_cast<size_t>(g.flash_step)];
+				const auto &tm = g.tracker.times();
+				const bool pressed = static_cast<size_t>(g.flash_step) < tm.size() && tm[static_cast<size_t>(g.flash_step)] != kofc::ComboTracker::kNoTime;
+				bool two = !st.options.empty();
+				for (const auto &opt : st.options) two = two && opt.size() >= 2;
+				if (two && !pressed && g.flash_step > 0) {
+					std::string b;
+					for (uint8_t slot : st.options[0]) b += kofc::buttons_to_string(slot);
+					rows.push_back(text_row("Usa um bot\xC3\xA3o de atalho do jogo para " + b + "? O mod s\xC3\xB3 v\xC3\xAA esse bot\xC3\xA3o se voc\xC3\xAA ensinar: menu > Add-ons > KOF Combos > aba Controle > Atalhos.",
+						body_font * 0.9f, pal::gold_text, max_body, gap * 0.3f));
+				}
+			}
 			// Onde caiu: o tempo desse passo comparado com as vezes que saiu
 			if (tracking && result_shown && g.flash == 2 && g.flash_step >= 1) {
 				const std::string line = timing_line(static_cast<size_t>(g.flash_step));
