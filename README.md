@@ -219,6 +219,12 @@ Embaixo de cada bloco aparece quantos **quadros** (60 = 1 segundo) você levou d
 
 O KOF XV não publica a janela de cada link, então o mod não diz "cedo" ou "tarde": ele só compara com as suas próprias tentativas certas.
 
+## Estatísticas e rotina de treino
+
+O mod guarda no `kof-estatisticas.txt` (na pasta do jogo), para cada combo e cada opção de início: tentativas, acertos, em que passo mais cai, a faixa de tempo de cada passo nas vezes que saiu e um resumo dos últimos 60 dias. Os tempos voltam na sessão seguinte, então o verde/dourado embaixo dos blocos já começa com a sua referência. A aba **Treino** mostra os números do combo da tela, com o botão de zerar; na caixa, ao lado de "Completos", aparece o total de todas as sessões. Apagar o arquivo zera tudo.
+
+**Rotina de treino:** favorite os combos (aba Combos) e ligue "Rotina de treino com os favoritos" na aba Treino. O mod passa pelos favoritos do personagem um de cada vez e troca para o próximo depois de N acertos seguidos (5, por padrão; de 1 a 20). O cabeçalho da caixa mostra "Rotina 3/5".
+
 ## Modo memória
 
 Para decorar o combo em vez de ficar lendo a tela. Ligue com **Shift+F5** ou no menu.

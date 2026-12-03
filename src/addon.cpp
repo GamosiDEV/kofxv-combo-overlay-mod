@@ -32,10 +32,11 @@
 #include "characters.hpp"
 #include "inifile.hpp"
 #include "padshortcuts.hpp"
+#include "stats.hpp"
 
 extern "C" __declspec(dllexport) const char *NAME = "KOF Combos";
 // O ReShade chama isto antes de descarregar o addon: para a vigia rápida dos sinais da luta
-extern "C" __declspec(dllexport) void AddonUninit(HMODULE, HMODULE) { kofc_game::stop_watch(); }
+extern "C" __declspec(dllexport) void AddonUninit(HMODULE, HMODULE);
 
 extern "C" __declspec(dllexport) const char *DESCRIPTION =
 	"Mostra na tela os combos que você escreveu em kof-combos.txt, para consultar durante o treino. "
@@ -130,6 +131,19 @@ struct State {
 	kofc::PadShortcuts pad_keys;
 	bool capturing_pad_hold = false; // menu: esperando o novo botão de segurar
 	std::vector<uint32_t> pad_prev;  // para achar o botão recém-apertado na troca
+
+	// Estatísticas guardadas entre as sessões (kof-estatisticas.txt)
+	kofc::StatsBook stats;
+	bool stats_loaded = false, stats_dirty = false;
+	ULONGLONG stats_saved = 0;
+	std::string stats_key; // combo da tela (personagem:nome#opções)
+
+	// Rotina de treino: passa pelos favoritos do personagem, trocando depois de N acertos seguidos
+	bool routine = false;
+	int routine_need = 5;
+	int streak = 0;
+	std::string routine_msg;
+	ULONGLONG routine_msg_until = 0;
 
 	// Favoritos ("Personagem:Nome do combo") e busca no menu
 	std::set<std::string> favorites;
@@ -316,6 +330,8 @@ void save_config()
 	reshade::set_config_value(nullptr, kSection, "FontAutoSet", g.font_auto_done);
 	reshade::set_config_value(nullptr, kSection, "FirstUseDone", g.first_use_done);
 	reshade::set_config_value(nullptr, kSection, "PadShortcuts", g.pad_keys.enabled);
+	reshade::set_config_value(nullptr, kSection, "Routine", g.routine);
+	reshade::set_config_value(nullptr, kSection, "RoutineStreak", g.routine_need);
 	reshade::set_config_value(nullptr, kSection, "PadHold", static_cast<int>(g.pad_keys.hold));
 	std::string favs;
 	for (const std::string &f : g.favorites) favs += (favs.empty() ? "" : "|") + f;
@@ -403,6 +419,9 @@ void load_config()
 	if (read_text("Buttons", text)) g.mapping = kofc::ButtonMapping::from_string(text);
 	reshade::get_config_value(nullptr, kSection, "FirstUseDone", g.first_use_done);
 	reshade::get_config_value(nullptr, kSection, "PadShortcuts", g.pad_keys.enabled);
+	reshade::get_config_value(nullptr, kSection, "Routine", g.routine);
+	reshade::get_config_value(nullptr, kSection, "RoutineStreak", g.routine_need);
+	g.routine_need = std::clamp(g.routine_need, 1, 20);
 	int pad_hold = static_cast<int>(g.pad_keys.hold);
 	reshade::get_config_value(nullptr, kSection, "PadHold", pad_hold);
 	if (kofc::is_pad_input(static_cast<uint32_t>(pad_hold))) g.pad_keys.hold = static_cast<uint32_t>(pad_hold);
@@ -1667,6 +1686,42 @@ void setup_font()
 }
 
 // Ao fechar: o ReShade já gravou a configuração dele; se apagou a letra, põe de novo direto no arquivo.
+// ---------------------------------------------------------------- estatísticas guardadas
+
+std::wstring stats_path() { return module_dir() + L"kof-estatisticas.txt"; }
+
+std::string today()
+{
+	SYSTEMTIME t;
+	GetLocalTime(&t);
+	char buf[16];
+	std::snprintf(buf, sizeof(buf), "%04u-%02u-%02u", t.wYear, t.wMonth, t.wDay);
+	return buf;
+}
+
+void load_stats()
+{
+	if (g.stats_loaded) return;
+	g.stats_loaded = true;
+	std::string text;
+	if (read_file(stats_path(), text)) g.stats = kofc::StatsBook::from_string(text);
+}
+
+// Grava num arquivo temporário e troca, para não deixar o arquivo pela metade
+void save_stats()
+{
+	if (!g.stats_dirty) return;
+	g.stats_dirty = false;
+	g.stats_saved = GetTickCount64();
+	const std::wstring path = stats_path(), tmp = path + L".tmp";
+	const std::string text = g.stats.to_string();
+	FILE *f = _wfopen(tmp.c_str(), L"wb");
+	if (f == nullptr) return;
+	const bool ok = fwrite(text.data(), 1, text.size(), f) == text.size();
+	fclose(f);
+	if (ok) MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+
 void finish_font()
 {
 	if (g.font_pending.empty()) return;
@@ -2003,6 +2058,43 @@ std::vector<Row> first_use_rows(float s, float max_w)
 	return rows;
 }
 
+// ---------------------------------------------------------------- rotina de treino
+
+// Vai para os favoritos do personagem (se ainda não estiver neles). Devolve false se ele não tem favoritos.
+bool enter_favorites()
+{
+	const std::vector<std::string> cats = current_categories();
+	for (size_t k = 0; k < cats.size(); ++k)
+		if (cats[k] == kFavorites) {
+			if (g.category != static_cast<int>(k) + 1) {
+				g.category = static_cast<int>(k) + 1;
+				g.combo = 0;
+			}
+			return true;
+		}
+	return false;
+}
+
+// N acertos seguidos: próximo favorito
+void advance_routine()
+{
+	g.streak = 0;
+	g.routine_msg_until = GetTickCount64() + 5000;
+	if (!enter_favorites()) {
+		g.routine_msg = "Rotina: favorite combos deste personagem (menu, aba Combos) para a rotina passar por eles.";
+		return;
+	}
+	const size_t n = current_filtered().size();
+	if (n <= 1) {
+		g.routine_msg = std::to_string(g.routine_need) + " seguidos! Favorite mais combos para a rotina trocar.";
+		return;
+	}
+	step_combo(+1);
+	g.routine_msg = std::to_string(g.routine_need) + " seguidos! Pr\xC3\xB3ximo favorito: " + std::to_string(clamp_index(g.combo, static_cast<int>(n)) + 1) +
+		" de " + std::to_string(n) + ".";
+	save_config();
+}
+
 // Com o menu do mod aberto, clicar na caixa e arrastar muda o lugar dela.
 void handle_drag()
 {
@@ -2032,11 +2124,13 @@ void on_overlay(reshade::api::effect_runtime *rt)
 		g.config_loaded = true;
 		load_config();
 		setup_font();
+		load_stats();
 	}
 	poll_file(false);
 	update_key_capture(rt);
 	handle_keys(rt);
 	handle_drag();
+	if (g.stats_dirty && GetTickCount64() - g.stats_saved > 5000) save_stats();
 	update_game();
 	update_first_use();
 
@@ -2070,6 +2164,19 @@ void on_overlay(reshade::api::effect_runtime *rt)
 			g.tracker.reset(kofc::build_steps(resolved.tokens));
 			g.tracker_key = key;
 			g.flash = 0;
+			g.streak = 0;
+			// Chave das estatísticas: personagem:nome, mais as opções de início escolhidas
+			g.stats_key = ch->name + ":" + co->name;
+			if (!co->variations.empty()) {
+				g.stats_key += "#";
+				for (int v : variation_selection(co)) g.stats_key += std::to_string(v) + ",";
+			}
+			// Os tempos de quando saiu, das sessões anteriores
+			if (const kofc::ComboStats *st = g.stats.find(g.stats_key)) {
+				std::vector<kofc::ComboTracker::TimeRange> good(st->good.size());
+				for (size_t k = 0; k < good.size(); ++k) good[k] = {st->good[k].min, st->good[k].max, st->good[k].count};
+				g.tracker.set_good_times(good);
+			}
 		}
 	}
 
@@ -2119,6 +2226,14 @@ void on_overlay(reshade::api::effect_runtime *rt)
 				g.flash_until = GetTickCount64() + 1200;
 			}
 			// No ReShade.log, para entender depois um resultado estranho
+			// Estatísticas guardadas e rotina de treino
+			if (ev == kofc::ComboTracker::Event::Completed || ev == kofc::ComboTracker::Event::Dropped) {
+				const bool done = ev == kofc::ComboTracker::Event::Completed;
+				g.stats.record(g.stats_key, today(), static_cast<int>(g.tracker.size()), done, g.tracker.last_drop_step(), g.tracker.times());
+				g.stats_dirty = true;
+				g.streak = done ? g.streak + 1 : 0;
+				if (done && g.routine && g.streak >= g.routine_need) advance_routine();
+			}
 			if (ev == kofc::ComboTracker::Event::Completed || ev == kofc::ComboTracker::Event::Dropped) {
 				using R = kofc::ComboTracker::DropReason;
 				const R why = g.tracker.last_drop_reason();
@@ -2177,6 +2292,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 				g.show_details ? pal::gold_text : IM_COL32(234, 232, 237, 255));
 			std::string tags;
 			if (g.memory) tags = "Memória";
+			if (g.routine) tags += std::string(tags.empty() ? "" : "   ") + "Rotina " + std::to_string(g.streak) + "/" + std::to_string(g.routine_need);
 			const ImVec2 wm = measure_bold(who.c_str(), hdr), sm = measure(side.c_str(), hdr), tm = measure(tags.c_str(), hdr);
 			Row r;
 			r.w = wm.x + hdr * 0.7f + sm.x + hdr * 1.2f + s + (tags.empty() ? 0.0f : tm.x + hdr) + guide.w;
@@ -2320,6 +2436,11 @@ void on_overlay(reshade::api::effect_runtime *rt)
 					const size_t cur = std::min(g.tracker.current(), nsteps - 1);
 					right1 = result_shown ? std::string("Fim da sequ\xC3\xAA" "ncia") : "Passo " + std::to_string(cur + 1) + " de " + std::to_string(nsteps);
 					if (g.tracker.attempts() > 0) right2 = "Completos " + std::to_string(g.tracker.completions()) + " de " + std::to_string(g.tracker.attempts());
+					// Total guardado (todas as sessões), quando já passou da sessão de agora
+					if (const kofc::ComboStats *st = g.stats.find(g.stats_key))
+						if (st->attempts > g.tracker.attempts())
+							right2 += std::string(right2.empty() ? "" : "  \xC2\xB7  ") + "total " + std::to_string(st->completions * 100 / std::max(1, st->attempts)) +
+								"% de " + std::to_string(st->attempts);
 					if (result_shown && g.flash == 1) {
 						check = true;
 						lead_col = pal::ok;
@@ -2438,6 +2559,8 @@ void on_overlay(reshade::api::effect_runtime *rt)
 		if (g.unknown_id != 0 && game_live())
 			rows.push_back(text_row(std::string("N\xC3\xA3o sei quem \xC3\xA9 o personagem ") + kofc::chara_code(g.unknown_id) +
 				" do jogo. Diga no menu: Home > Add-ons > KOF Combos > Dados da luta.", hdr, pal::bad, max_body, gap * 0.5f));
+		if (GetTickCount64() < g.routine_msg_until && !g.routine_msg.empty())
+			rows.push_back(text_row(g.routine_msg, s * 0.5f, pal::gold, max_body, gap * 0.5f));
 		if (GetTickCount64() < g.font_notice_until)
 			rows.push_back(text_row("Letra nova (Lato) configurada: ela aparece a partir da pr\xC3\xB3xima vez que voc\xC3\xAA abrir o jogo.", hdr, pal::gold, max_body, gap * 0.5f));
 		if (g.memory && g.mapping.entries.empty())
@@ -3345,6 +3468,7 @@ bool tab_training()
 			if (!where.empty()) ImGui::Text("   Onde mais caiu: %s", where.c_str());
 			ImGui::SameLine(0.0f, -1.0f);
 			if (ImGui::SmallButton("Zerar contagem")) g.tracker.reset_counts();
+			help("Zera só a contagem desta sessão. As estatísticas guardadas ficam (veja abaixo).");
 			std::string good;
 			const auto &gt = g.tracker.good_times();
 			for (size_t k = 1; k < gt.size(); ++k)
@@ -3356,6 +3480,48 @@ bool tab_training()
 					"Embaixo de cada bloco da caixa aparece o tempo da tentativa atual: verde se está nessa faixa, dourado se está fora.");
 			}
 		}
+	}
+
+	// Estatísticas guardadas deste combo
+	if (const kofc::ComboStats *st = g.stats.find(g.stats_key)) {
+		ImGui::Spacing();
+		ImGui::TextUnformatted("Este combo, em todas as sess\xC3\xB5" "es:");
+		ImGui::Text("   %d completo(s) de %d tentativa(s) (%d%%).", st->completions, st->attempts, st->completions * 100 / std::max(1, st->attempts));
+		std::string where;
+		for (size_t k = 0; k < st->drops.size(); ++k)
+			if (st->drops[k] > 0) where += (where.empty() ? "" : ", ") + ("passo " + std::to_string(k + 1) + ": " + std::to_string(st->drops[k]) + "x");
+		if (!where.empty()) ImGui::Text("   Onde mais caiu: %s", where.c_str());
+		std::string days;
+		int shown = 0;
+		for (auto it = st->days.rbegin(); it != st->days.rend() && shown < 7; ++it, ++shown) {
+			const std::string &d = it->first; // AAAA-MM-DD -> DD/MM
+			const std::string label = d.size() == 10 ? d.substr(8, 2) + "/" + d.substr(5, 2) : d;
+			days += (days.empty() ? "" : "  \xC2\xB7  ") + label + ": " + std::to_string(it->second.second) + " de " + std::to_string(it->second.first);
+		}
+		if (!days.empty()) ImGui::TextWrapped("   Por dia: %s", days.c_str());
+		if (ImGui::SmallButton("Zerar as estat\xC3\xADsticas deste combo")) {
+			g.stats.erase(g.stats_key);
+			g.stats_dirty = true;
+			save_stats();
+		}
+		help("Ficam no arquivo kof-estatisticas.txt, na pasta do jogo. Apagar o arquivo zera todas.");
+	}
+
+	// Rotina de treino
+	ImGui::Spacing();
+	if (ImGui::Checkbox("Rotina de treino com os favoritos###routine", &g.routine)) {
+		g.streak = 0;
+		if (g.routine) enter_favorites();
+		changed = true;
+	}
+	help("O mod passa pelos combos favoritos do personagem, um de cada vez: depois de alguns acertos seguidos, troca para o próximo.");
+	if (g.routine) {
+		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
+		changed |= ImGui::SliderInt("   Trocar depois de quantos acertos seguidos###routineneed", &g.routine_need, 1, 20, "%d", 0);
+		const std::vector<std::string> cats = current_categories();
+		if (std::find(cats.begin(), cats.end(), std::string(kFavorites)) == cats.end())
+			ImGui::TextColored(kMenuWarn, "   Este personagem ainda n\xC3\xA3o tem favoritos: favorite combos na aba Combos.");
+		else ImGui::Text("   Seguidos agora: %d de %d.", g.streak, g.routine_need);
 	}
 
 	changed |= ImGui::Checkbox(("Modo mem\xC3\xB3ria (" + key_label(kofc::Action::ToggleMemory) + ")###memory").c_str(), &g.memory);
@@ -3552,6 +3718,13 @@ void on_settings(reshade::api::effect_runtime *rt)
 
 } // namespace
 
+// O ReShade chama isto antes de descarregar o addon: grava as estatísticas e para a vigia rápida
+extern "C" __declspec(dllexport) void AddonUninit(HMODULE, HMODULE)
+{
+	save_stats();
+	kofc_game::stop_watch();
+}
+
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID)
 {
 	switch (reason) {
@@ -3565,6 +3738,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID)
 		reshade::register_overlay(nullptr, on_settings);
 		break;
 	case DLL_PROCESS_DETACH:
+		save_stats();
 		finish_font();
 		reshade::unregister_event<reshade::addon_event::reshade_overlay>(on_overlay);
 		reshade::unregister_overlay(nullptr, on_settings);

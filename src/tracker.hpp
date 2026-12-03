@@ -82,6 +82,11 @@ public:
 		int min = 0, max = 0, count = 0;
 	};
 	const std::vector<TimeRange> &good_times() const { return good_; }
+	// Faixas guardadas de sessões anteriores (só se o combo tiver o mesmo número de passos)
+	void set_good_times(const std::vector<TimeRange> &good)
+	{
+		if (good.size() == steps_.size()) good_ = good;
+	}
 	TrackerTiming timing;
 
 private:

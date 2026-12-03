@@ -7,6 +7,7 @@
 #include "characters.hpp"
 #include "inifile.hpp"
 #include "padshortcuts.hpp"
+#include "stats.hpp"
 #include "notation.hpp"
 
 #include <cstdio>
@@ -792,6 +793,45 @@ static void test_padshortcuts()
 	EXPECT_EQ(std::to_string(off.holding()), "0");
 }
 
+// Estatísticas guardadas entre as sessões
+static void test_stats()
+{
+	using namespace kofc;
+	StatsBook b;
+	const int none = -100000;
+	b.record("Shun’ei:Combo A", "2026-12-03", 3, true, -1, {none, 9, 5});
+	b.record("Shun’ei:Combo A", "2026-12-03", 3, false, 2, {none, 12, none});
+	b.record("Shun’ei:Combo A", "2026-12-04", 3, true, -1, {none, 11, 4});
+	const ComboStats *c = b.find("Shun’ei:Combo A");
+	EXPECT_EQ(std::to_string(c != nullptr), "1");
+	EXPECT_EQ(std::to_string(c->attempts) + "/" + std::to_string(c->completions), "3/2");
+	EXPECT_EQ(std::to_string(c->drops[2]), "1");
+	EXPECT_EQ(std::to_string(c->good[1].min) + ".." + std::to_string(c->good[1].max) + "x" + std::to_string(c->good[1].count), "9..11x2");
+	EXPECT_EQ(std::to_string(c->days.at("2026-12-03").first) + "/" + std::to_string(c->days.at("2026-12-03").second), "2/1");
+	// ida e volta pelo texto do arquivo
+	const std::string text = b.to_string();
+	const StatsBook back = StatsBook::from_string(text);
+	EXPECT_EQ(back.to_string(), text);
+	EXPECT_EQ(std::to_string(back.find("Shun’ei:Combo A")->good[2].min), "4");
+	// combo que mudou de tamanho recomeça quedas e tempos, mas mantém os totais
+	b.record("Shun’ei:Combo A", "2026-12-04", 4, false, 3, {});
+	c = b.find("Shun’ei:Combo A");
+	EXPECT_EQ(std::to_string(c->drops.size()) + "/" + std::to_string(c->drops[3]) + "/" + std::to_string(c->good[1].count), "4/1/0");
+	EXPECT_EQ(std::to_string(c->attempts), "4");
+	// linhas estranhas são ignoradas; CRLF funciona
+	const StatsBook odd = StatsBook::from_string("# comentario\r\nX\t2\t1\t0,1\t1=3..4x1\t2026-12-01=2/1\r\nsó uma coluna\r\n");
+	EXPECT_EQ(std::to_string(odd.size()) + "/" + std::to_string(odd.find("X")->good[1].max), "1/4");
+	// guarda só os 60 dias mais recentes
+	StatsBook many;
+	for (int d = 1; d <= 70; ++d) {
+		char date[16];
+		std::snprintf(date, sizeof(date), "2026-%02d-%02d", 1 + (d - 1) / 28, 1 + (d - 1) % 28);
+		many.record("K", date, 1, true, -1, {});
+	}
+	EXPECT_EQ(std::to_string(many.find("K")->days.size()) + "/" + std::to_string(many.find("K")->attempts), "60/70");
+	EXPECT_EQ(many.find("K")->days.begin()->first, "2026-01-11");
+}
+
 int main()
 {
 	test_shared_cases();
@@ -808,6 +848,7 @@ int main()
 	test_characters();
 	test_inifile();
 	test_padshortcuts();
+	test_stats();
 	std::printf("%d de %d verificações passaram\n", g_total - g_failed, g_total);
 	return g_failed == 0 ? 0 : 1;
 }
