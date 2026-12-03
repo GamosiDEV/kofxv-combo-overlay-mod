@@ -209,6 +209,10 @@ Tudo fica em Home > Add-ons > KOF Combos > aba **Dados da luta**, onde você tam
 
 Só funciona na versão 2.52.0 do jogo. Em outra versão, a leitura se desliga sozinha e o overlay volta a conferir só os comandos.
 
+## Defesa, contra-ataque e punição
+
+Com os dados da luta, quando um golpe do combo não acerta, a caixa diz se ele **foi defendido** (a guarda do adversário caiu) ou se **não encostou**. Quando o combo começa com **contra-ataque** ou **punição** (os mesmos avisos "COUNTER" e "PUNISH" do jogo), isso aparece embaixo do primeiro bloco e no resultado. Nos combos que começam com contra-ataque (como os "Counterhit" do guia), se o primeiro golpe não foi contra-ataque e o combo cai, a caixa avisa.
+
 ## Tempo dos links
 
 Embaixo de cada bloco aparece quantos **quadros** (60 = 1 segundo) você levou do acerto do golpe anterior até apertar o botão deste. Sem os dados da luta, o tempo é contado a partir do botão anterior. O mod guarda os tempos das tentativas que saíram inteiras: o número fica **verde** quando está dentro dessa faixa e **dourado** quando está fora. Quando o combo cai, a caixa compara, por exemplo: "Desta vez: 15 quadros depois do acerto do golpe anterior. Quando saiu: 9 a 11 quadros." A aba Treino do menu lista os tempos de cada passo.

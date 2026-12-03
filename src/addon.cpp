@@ -163,6 +163,7 @@ struct State {
 	int flash_step = -1;
 	kofc::ComboTracker::DropReason flash_reason = kofc::ComboTracker::DropReason::None;
 	int flash_guard = 0; // na queda: 1 = o adversário defendeu, -1 = não encostou, 0 = sem os dados da guarda
+	uint32_t attempt_flags = 0; // contra-ataque / punição desta tentativa (sinais do jogo, lado de quem acertou)
 	ULONGLONG flash_until = 0;
 };
 
@@ -1583,6 +1584,7 @@ enum : uint8_t { kChipPending = 0, kChipDone, kChipPressed, kChipCurrent, kChipF
 struct ChipTimes {
 	const std::vector<int> *times = nullptr;
 	const std::vector<kofc::ComboTracker::TimeRange> *good = nullptr;
+	std::string first_label; // embaixo do 1º bloco: "Contra-ataque" / "Punição"
 };
 
 void draw_chips(ImDrawList *dl, const std::vector<Chip> &chips, ImVec2 origin, float cs, const std::vector<uint8_t> &states, bool numbered,
@@ -1590,6 +1592,11 @@ void draw_chips(ImDrawList *dl, const std::vector<Chip> &chips, ImVec2 origin, f
 {
 	const float h = cs * 1.18f, line_h = cs * 1.12f, ord_font = cs * 0.42f;
 	for (const Chip &c : chips) {
+		if (c.step && c.index == 0 && !times.first_label.empty()) {
+			const float tf = cs * 0.36f;
+			const ImVec2 m = measure_bold(times.first_label.c_str(), tf);
+			draw_bold(dl, ImVec2(origin.x + c.x + std::max(0.0f, (c.w - m.x) * 0.5f), origin.y + c.y + h + cs * 0.02f), tf, pal::gold, times.first_label);
+		}
 		if (c.step && times.times != nullptr && c.index > 0 && static_cast<size_t>(c.index) < times.times->size()) {
 			const int t = (*times.times)[static_cast<size_t>(c.index)];
 			if (t != kofc::ComboTracker::kNoTime) {
@@ -2096,6 +2103,10 @@ void on_overlay(reshade::api::effect_runtime *rt)
 			const auto ev = g.tracker.update(relative, buttons, t, hits);
 			// O resultado (saiu / onde caiu) fica na tela até você começar a próxima tentativa.
 			if (ev == kofc::ComboTracker::Event::Advanced && g.tracker.current() == 1) g.flash = 0;
+			// Tentativa nova: zera; depois junta os sinais que o jogo ligar (o do 1º acerto vem logo depois do botão)
+			if (g.tracker.current() == 1 && (ev == kofc::ComboTracker::Event::Advanced || ev == kofc::ComboTracker::Event::Dropped)) g.attempt_flags = 0;
+			if (game_live() && g.game.flags_known)
+				g.attempt_flags |= g.game.flags_seen[g.player] & (kofc_game::kCounter | kofc_game::kPunish);
 			if (ev == kofc::ComboTracker::Event::Completed) {
 				g.flash = 1;
 				g.flash_until = GetTickCount64() + 900;
@@ -2124,6 +2135,8 @@ void on_overlay(reshade::api::effect_runtime *rt)
 					if (g.tracker.times()[k] != kofc::ComboTracker::kNoTime)
 						tl += " " + std::to_string(k + 1) + ":" + std::to_string(g.tracker.times()[k]) + (g.tracker.times_from_hit()[k] ? "" : "b");
 				if (!tl.empty()) line += " | tempos (quadros; b = desde o botão)" + tl;
+				if (g.attempt_flags & kofc_game::kCounter) line += " | contra-ataque";
+				if (g.attempt_flags & kofc_game::kPunish) line += " | punição";
 				reshade::log::message(reshade::log::level::info, line.c_str());
 			}
 		}
@@ -2266,7 +2279,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 					}
 				}
 				// Com a marcação, cada bloco ganha embaixo o tempo dele (quadros desde o acerto do anterior)
-				const bool with_times = show_track && steps.size() > 1;
+				const bool with_times = show_track && (steps.size() > 1 || g.attempt_flags != 0);
 				const ImVec2 sz = flow_chips(*chips, cs, max_body, with_times ? cs * 0.42f : 0.0f);
 				Row r;
 				r.w = sz.x;
@@ -2276,6 +2289,10 @@ void on_overlay(reshade::api::effect_runtime *rt)
 				if (with_times) {
 					ct.times = &g.tracker.times();
 					ct.good = &g.tracker.good_times();
+				}
+				if (show_track) {
+					if (g.attempt_flags & kofc_game::kCounter) ct.first_label = "Contra-ataque";
+					else if (g.attempt_flags & kofc_game::kPunish) ct.first_label = "Puni\xC3\xA7\xC3\xA3o";
 				}
 				r.draw = [chips, states, cs, ct](ImDrawList *dl, float x, float y, float) { draw_chips(dl, *chips, ImVec2(x, y), cs, *states, true, ct); };
 				rows.push_back(std::move(r));
@@ -2308,6 +2325,8 @@ void on_overlay(reshade::api::effect_runtime *rt)
 						lead_col = pal::ok;
 						lead = "Combo conclu\xC3\xAD" "do.";
 						if (g.tracker.using_hits()) advice = "Acertou tudo.";
+						if (g.attempt_flags & kofc_game::kCounter) advice += std::string(advice.empty() ? "" : " ") + "Come\xC3\xA7ou com contra-ataque.";
+						else if (g.attempt_flags & kofc_game::kPunish) advice += std::string(advice.empty() ? "" : " ") + "Come\xC3\xA7ou com puni\xC3\xA7\xC3\xA3o.";
 						right1 = "Fim da sequ\xC3\xAA" "ncia";
 					} else if (result_shown && g.flash == 2) {
 						lead_col = pal::bad;
@@ -2325,6 +2344,12 @@ void on_overlay(reshade::api::effect_runtime *rt)
 						} else if (g.flash_reason == R::Broke) {
 							lead = "! O combo caiu no passo " + n + ".";
 							advice = blocked ? "O advers\xC3\xA1rio se recuperou e defendeu." : "Confira o tempo desse comando.";
+						}
+						// Combo que começa com contra-ataque, mas o 1º acerto não foi contra-ataque
+						if (g.flash_step >= 1 && game_live() && g.game.flags_known && !(g.attempt_flags & kofc_game::kCounter)) {
+							bool needs_counter = false;
+							for (const kofc::Token &t : resolved.tokens) needs_counter = needs_counter || t.text == "contra-ataque";
+							if (needs_counter) advice = "Este combo come\xC3\xA7" "a com contra-ataque, e o primeiro golpe n\xC3\xA3o foi.";
 						}
 						else if (g.flash_reason == R::Restarted) { lead = "! Recome\xC3\xA7ou no meio."; advice = "Tinha parado no passo " + n + "."; }
 						else { lead = "! Parou no passo " + n + "."; }
