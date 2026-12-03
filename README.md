@@ -1,24 +1,42 @@
-# KOF Combos (overlay para o KOF XV)
+# KOF Combos
 
-Mostra na tela, durante o treino, os combos que você escreveu num arquivo de texto. As direções aparecem como setas e os botões como bolinhas coloridas (A vermelho, B amarelo, C verde, D azul), iguais ao guia do KOF 2002.
+Overlay de combos para o **The King of Fighters XV** no modo Treino: mostra o combo na tela, golpe por golpe, e marca cada um com o que de fato aconteceu no jogo. Funciona no Windows e no Linux (Steam com Proton).
 
-É um addon do [ReShade](https://reshade.me): o desenho sai pela própria imagem do jogo. Por isso funciona igual no Windows e no Linux (Proton), inclusive em tela cheia. O addon não lê nem altera a memória do jogo.
+**[Baixar a versão mais recente](https://github.com/GamosiDEV/kofxv-combo-overlay-mod/releases/latest)** · [Como instalar](#baixar-e-instalar) · [O que mudou em cada versão](CHANGELOG.md)
 
-> **Estado:** testado no KOF XV (versão 2.52.0) no Linux com Proton, onde o jogo roda em DirectX 11. Funcionam: o overlay, os ajustes, a configuração de botões, a marcação dos passos e os combos do guia. Também testado no Windows (versão 0.3.0).
+| Combo que saiu | Combo que caiu |
+|---|---|
+| ![O combo saiu: os quatro golpes verdes, com o tempo de cada link embaixo](docs/imagens/combo-concluido.png) | ![O combo caiu no passo 3: a caixa compara o tempo desta vez com o das vezes que saiu](docs/imagens/combo-caiu.png) |
 
+## O que ele faz
+
+- **Mais de 5 mil combos** dos 61 lutadores, do guia [kof-xv-guia](https://github.com/GamosiDEV/kof-xv-guia), separados por barras, com passo a passo, dicas e opções de início. E os seus próprios combos: escritos no editor do jogo, no editor do navegador ou **gravados** fazendo o combo (Ctrl+F9).
+- **Marcação dos passos:** cada golpe vira um bloco. Fica verde quando acerta; quando não, a caixa diz se **foi defendido**, se **não encostou** ou se **o combo caiu**. Avisa **contra-ataque**, **punição** e **cancelamentos** (super, advanced e climax cancel), e funciona com super, climax e modo MAX.
+- **Tempo dos links:** quantos quadros você levou entre o acerto e o próximo botão, comparado com as vezes que o combo saiu.
+- **Estatísticas** guardadas entre as sessões e **rotina de treino** com os favoritos.
+- **Modo memória**, **histórico de comandos**, **busca** e **favoritos**.
+- **Personagem e lado automáticos:** a lista vai para o personagem que você está jogando e as setas viram quando você troca de lado.
+- **Fácil para quem está começando:** primeiros passos guiados, menu em abas com explicações, atalhos configuráveis (teclado e controle) e a caixa posicionada arrastando com o mouse.
+- **Aguenta atualizações do jogo:** acha sozinho, ao abrir o jogo, os pontos que lê.
+
+## Como funciona
+
+É um addon do [ReShade](https://reshade.me): o desenho sai pela própria imagem do jogo. Por isso funciona igual no Windows e no Linux (Proton), inclusive em tela cheia. O addon não altera nada no jogo: ele desenha por cima da imagem e **lê** da memória (só leitura) o personagem de cada lado, a posição, os hits, a guarda e os avisos de contra-ataque, punição e cancelamento, para marcar o combo com o que de fato aconteceu.
+
+> **Estado (versão 1.0.0):** testado no KOF XV (versão 2.52.0) no Windows e no Linux com Proton (DirectX 11). Tudo foi testado no jogo, menos os atalhos pelo controle (segurar o Back), que ainda não foram experimentados com um controle de verdade.
 
 ## Baixar e instalar
 
-Baixe o `KOF-Combos-vX.Y.Z.zip` na página de [versões (Releases)](https://github.com/GamosiDEV/kofxv-combo-overlay-mod/releases). Dentro dele, o **COMO INSTALAR.html** explica a instalação passo a passo, para Windows e Linux, mesmo para quem nunca instalou um mod. O mesmo guia está em [docs/como-instalar.html](docs/como-instalar.html).
+Baixe o `KOF-Combos-vX.Y.Z.zip` na página de [versões (Releases)](https://github.com/GamosiDEV/kofxv-combo-overlay-mod/releases). Dentro dele, o **COMO INSTALAR.html** explica a instalação passo a passo, para Windows e Linux, mesmo para quem nunca instalou um mod. O mesmo guia está em [docs/como-instalar.html](docs/como-instalar.html) (baixe e abra no navegador).
 
 O pacote já traz os combos do guia (`kof-guia.txt`). O ReShade é baixado à parte, no site oficial ([reshade.me](https://reshade.me)), na versão **"with full add-on support"**.
 
 ## O que você precisa
 
-- Os arquivos `kof_combos.addon64`, `kof-combos.txt` (seus combos) e, se quiser os combos do guia, `kof-guia.txt`. Todos ficam na pasta `dist/` depois de compilar.
+- Os arquivos `kof_combos.addon64`, `kof-guia.txt` (combos do guia), `Lato-Medium.ttf` e `OFL-Lato.txt` (a letra da caixa). O `kof-combos.txt` (seus combos) é criado sozinho na primeira vez. Ao compilar, todos ficam na pasta `dist/`.
 - O **ReShade com suporte completo a add-ons**: no site, é o botão "Download with full add-on support". A versão comum não carrega addons.
 
-> **Online:** o próprio ReShade avisa para não usar a versão com add-ons em jogos online com anti-cheat. Eu não confirmei se o KOF XV tem anti-cheat. Use no modo treino e, antes de jogar online, tire o ReShade (veja "Desligar para jogar online").
+> **Online:** o próprio ReShade avisa para não usar a versão com add-ons em jogos online com anti-cheat. Não foi confirmado se o KOF XV tem anti-cheat. Use no modo treino e, antes de jogar online, tire o ReShade (veja "Desligar para jogar online").
 
 ## Instalar no Windows
 
@@ -278,13 +296,22 @@ As escolhas ficam salvas no `ReShade.ini`, na seção `[KOF_COMBOS]`.
 
 ## O que falta
 
-- Testar dentro do jogo os atalhos configuráveis e o modo memória (versão 0.1.0).
-- Conferir no jogo os códigos dos personagens que ainda não foram conferidos.
-- Gravar o combo pelo controle: você faz o combo no treino e ele vira notação.
-- Estatísticas por combo guardadas entre sessões.
-- Atalhos do overlay pelo controle.
-- A fonte padrão do ReShade é pixelada em tamanhos grandes. Dá para trocar em Home > Settings > Font.
+- Testar os atalhos pelo controle (segurar o Back) com um controle de verdade.
+- Conferir no jogo os 29 personagens do elenco base que ainda não foram conferidos e os nomes dos personagens de DLC (o menu Dados da luta tem "Está certo" e "Quem é").
+- Corrigir no projeto [kof-xv-guia](https://github.com/GamosiDEV/kof-xv-guia) os combos com texto solto listados em [docs/guia-texto-solto.md](docs/guia-texto-solto.md).
 
-## Compilar
+## Desenvolvimento
 
-Veja [docs/compilar.md](docs/compilar.md).
+- **Compilar:** [docs/compilar.md](docs/compilar.md) (Linux com clang-cl, ou Windows com o Visual Studio). A cada envio para a `main`, o GitHub compila o addon no Windows, roda os testes no Windows e no Linux e deixa o pacote em *Actions > Artifacts*; uma etiqueta `v...` publica a versão.
+- **Código:** `src/` (o addon e as partes portáteis, com testes em `tests/`), `tools/` (editor HTML, importação e relatório do guia), `scripts/`, `combos/`.
+- **Pesquisa no jogo:** [research/NOTAS.md](research/NOTAS.md) explica como o mod lê a luta (e o que foi conferido no jogo).
+- **Notas de desenvolvimento:** [docs/desenvolvimento/MEMORIA.md](docs/desenvolvimento/MEMORIA.md), com o estado do projeto, as decisões e o histórico. O mod foi desenvolvido com a ajuda de um assistente de IA (Claude Code).
+- **Problemas:** abra uma [issue](https://github.com/GamosiDEV/kofxv-combo-overlay-mod/issues) com o arquivo `ReShade.log` da pasta do jogo.
+
+## Licença e créditos
+
+- Código sob a [licença MIT](LICENSE).
+- Combos do guia: projeto [kof-xv-guia](https://github.com/GamosiDEV/kof-xv-guia), que reúne dados da KOF15 @ Wiki e da Dream Cancel Wiki.
+- Fonte [Lato](http://www.latofonts.com), de Łukasz Dziedzic, sob a SIL Open Font License ([assets/fontes/OFL-Lato.txt](assets/fontes/OFL-Lato.txt)).
+- O [ReShade](https://reshade.me), de crosire, é baixado à parte no site oficial.
+- The King of Fighters é marca da SNK. Este é um projeto de fã, sem ligação com a SNK.

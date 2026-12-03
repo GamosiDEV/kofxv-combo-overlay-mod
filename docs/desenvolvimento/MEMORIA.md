@@ -1,16 +1,15 @@
 # Memória do projeto KOF Combos
 
-Ponto de retomada entre conversas e depois da compactação de contexto. Leia inteiro antes de continuar. **Atualize ao terminar cada etapa.**
+Notas de desenvolvimento: o estado do projeto, as decisões, as descobertas da pesquisa e o histórico das etapas. O mod foi desenvolvido com a ajuda de um assistente de IA (Claude Code), e este arquivo é o ponto de retomada entre as conversas: quem continuar o trabalho deve ler inteiro antes. **Atualize ao terminar cada etapa.**
 
-Última atualização: 2026-12-02.
+Última atualização: 2026-12-03 (versão 1.0.0).
 
 ## O que é
 
 Overlay de combos para o **The King of Fighters XV**, feito como **addon do ReShade 6.8.0** (C++ com Dear ImGui). Ele desenha por dentro do jogo, então funciona igual no Windows e no Linux (Proton), inclusive em tela cheia. Mostra combos com setas e botões coloridos (A vermelho, B amarelo, C verde, D azul, iguais ao guia do KOF 2002), marca os passos executados, tem editor de combos e os combos do guia `kof-xv-guia`.
 
 - Repositório (público): https://github.com/GamosiDEV/kofxv-combo-overlay-mod, branch `main`.
-- Versão publicada: **v0.1.0** (release com `KOF-Combos-v0.1.0.zip`). Ela **não** tem a leitura da memória do jogo.
-- Pasta local: `/home/gabriel-dbs/Gabriel de Moura/Projects/FGTAICA/overlay-kofxv`.
+- Versão publicada: **v1.0.0** (veja "Versões publicadas" e o `CHANGELOG.md`).
 - Projetos irmãos: `../FGTAICA-project` (base de conhecimento de jogos de luta, foco SF6) e os repositórios `GamosiDEV/kof2002-arcade-easy-data` (guia do KOF 2002) e `GamosiDEV/kof-xv-guia` (guia do KOF XV, origem do `kof-guia.txt`).
 
 ## Usuário e preferências
@@ -158,7 +157,7 @@ Prioridades do usuário: qualidade de vida para leigos ("quero muito"; hoje acha
    - posicionar a caixa arrastando com o mouse;
    - assistente de primeiro uso (botões → personagem → pronto);
    - instalação mais simples (script que monta o ReShade no Linux; passo a passo mais curto no Windows).
-   - **Modelo visual escolhido pelo usuário** (feito no ChatGPT): `/home/gabriel-dbs/Documents/Codex/2026-12-02/new-chat/outputs/kof-xv-overlay-prototipo-v2.html` (protótipo interativo), `kof-xv-overlay-textos.png` e `kof-xv-overlay-design.png`. Paleta: fundo #181a1e/#15161b, borda #33353d/#4b4a51, texto #f8f6f2, apagado #b7b6bc, dourado #ffce6e, ok #a5edbe, erro #ffaaa5; botões A #ff8797, B #ffce6e, C #87e6ae, D #9cbfff. Caixa: barra dourada à esquerda; topo com personagem (maiúsculas, dourado claro) e lado ("Esquerda →"), botão "Guia F4"; título grande; linha de dados (categoria · dano ref. · "Início 1/2 F3"); chips por passo (✓ verde feito, dourado atual com sublinhado, cinza pendente, vermelho com "!" na falha; número do passo e etiqueta "Perto"/"No ar"); linha "Agora <passo>" + "Passo X de N" e "Completos X de Y". Mensagens: "! O primeiro golpe não acertou. Confira a distância e a guarda." / "! O combo caiu no passo N. Confira o tempo desse comando." / "✓ Combo concluído." Modos Guiado / Compacto / Memória. Painel "Como executar" (lista numerada comando + texto, notas). Calibração em cartão ("Passo 2 de 4", botão colorido + nome do golpe). Histórico em células com a duração em quadros.
+   - **Modelo visual escolhido pelo usuário** (feito no ChatGPT): um protótipo interativo em HTML e duas imagens de referência, guardados fora do repositório. Paleta: fundo #181a1e/#15161b, borda #33353d/#4b4a51, texto #f8f6f2, apagado #b7b6bc, dourado #ffce6e, ok #a5edbe, erro #ffaaa5; botões A #ff8797, B #ffce6e, C #87e6ae, D #9cbfff. Caixa: barra dourada à esquerda; topo com personagem (maiúsculas, dourado claro) e lado ("Esquerda →"), botão "Guia F4"; título grande; linha de dados (categoria · dano ref. · "Início 1/2 F3"); chips por passo (✓ verde feito, dourado atual com sublinhado, cinza pendente, vermelho com "!" na falha; número do passo e etiqueta "Perto"/"No ar"); linha "Agora <passo>" + "Passo X de N" e "Completos X de Y". Mensagens: "! O primeiro golpe não acertou. Confira a distância e a guarda." / "! O combo caiu no passo N. Confira o tempo desse comando." / "✓ Combo concluído." Modos Guiado / Compacto / Memória. Painel "Como executar" (lista numerada comando + texto, notas). Calibração em cartão ("Passo 2 de 4", botão colorido + nome do golpe). Histórico em células com a duração em quadros.
    - **Limites do ReShade:** a tabela de funções do ImGui para add-ons não tem `AddFont*`, então o addon não carrega fonte própria. Saída: levar a Lato (licença OFL) no zip e um botão que grava `[STYLE] Font=` no ReShade.ini (vale ao reiniciar o jogo); negrito simulado desenhando o texto duas vezes. Abas (`BeginTabBar`), busca (`InputTextWithHint`) e mouse existem.
    - **Adaptações propostas:** todos os chips visíveis, quebrando linha (o protótipo mostra só 3 nos combos longos; ler o combo inteiro é o objetivo); "Agora" usa o `@passo` do guia quando existe, senão a instrução genérica (Comece com / Cancele em / Ligue com) com o comando, sem inventar nome de golpe; painel F4 só com "Como executar" (histórico continua no F9; botões e atalhos vão para abas do menu).
    - Ordem: 1a caixa nova + modos + fonte; 1b painel F4, calibração e histórico; 1c menu em abas, busca, favoritos, arrastar; 1d primeiro uso guiado; 1e instalação simplificada. Teste no jogo a cada parte.
@@ -200,6 +199,10 @@ O usuário pediu: (1) confirmar cancelamentos, (3) listar combos do guia com tex
 - **Combos do guia com texto solto (feito):** `tools/relatorio-guia.mjs` (usa o leitor JS do editor) gera `docs/guia-texto-solto.md`: 91 combos, agrupados por personagem, com os textos que mais aparecem ("=", "*", "Full Corner Series", "dmg"...). A correção é no projeto kof-xv-guia; depois regenerar o kof-guia.txt.
 
 - **Pré-lançamento v0.3.0-teste apagado (2026-12-03)**, com a etiqueta, a pedido do usuário. Esses itens (cancelamentos, correções da marcação, aviso de atalho do jogo) saíram na **v0.7.0** (2026-12-03, etiqueta `v0.7.0`).
+
+## Versão 1.0.0 e organização do repositório (2026-12-03)
+
+O usuário pediu para fechar tudo numa 1.0.0 e deixar o git "bonitinho e organizado" para publicar o mod. Decisões dele: **licença MIT** (LICENSE na raiz, também no zip como LICENÇA.txt; a Lato segue OFL e o kof-guia.txt segue com os créditos do kof-xv-guia e das wikis); **notas de trabalho mantidas, sem dados pessoais**: este arquivo foi movido da raiz para `docs/desenvolvimento/MEMORIA.md` (o CLAUDE.md aponta para cá) e os caminhos do computador dele saíram; **imagens no README**: os prints do ReShade (F12) saem sem a caixa do mod, então foram usados dois prints que ele mandou na conversa (`docs/imagens/combo-concluido.png` e `combo-caiu.png`); **descrição e tópicos do GitHub**: preencher, mostrando o texto antes. Também: README reorganizado (o que faz, imagens, como funciona, desenvolvimento, licença e créditos), `CHANGELOG.md`, modelos de issue em `.github/ISSUE_TEMPLATE/`.
 
 ## Lembretes
 

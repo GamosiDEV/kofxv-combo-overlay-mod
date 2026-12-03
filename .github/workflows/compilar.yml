@@ -57,6 +57,7 @@ jobs:
           cp build/Release/kof_combos.addon64 combos/kof-guia.txt assets/fontes/Lato-Medium.ttf assets/fontes/OFL-Lato.txt "$STAGE/Arquivos do mod/"
           cp tools/editor-de-combos.html "$STAGE/Editor de combos/"
           cp docs/como-instalar.html "$STAGE/COMO INSTALAR.html"
+          sed 's/$/\r/' LICENSE > "$STAGE/LICENÇA.txt"
           sed 's/$/\r/' docs/LEIA-ME.txt > "$STAGE/LEIA-ME.txt"
           echo "NAME=$NAME" >> "$GITHUB_ENV"
           ls -R pacote
