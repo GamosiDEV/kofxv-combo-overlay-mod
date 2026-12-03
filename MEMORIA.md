@@ -141,6 +141,8 @@ Teste da reserva (2026-12-02, build `ce1d328`): 8 de 11 e 1 de 3 no 1º combo do
 
 - v0.4.0 (2026-12-03, oficial, etiqueta `v0.4.0` publicada pelo GitHub Actions): fases 2 a 5 + atalhos Ctrl+F4 (favoritar) e Ctrl+F5 (rotina). Zip público conferido. Ainda sem teste: atalhos pelo controle (sem controle aqui) e os atalhos Ctrl+F4/Ctrl+F5 no jogo.
 
+- v0.5.0 (2026-12-03, oficial): fase 6 (pontos achados pelo formato do código, sem trava de versão; 3 personagens a mais). Publicada pela etiqueta `v0.5.0`.
+
 Pendências: conferir os outros 30 códigos do elenco base; nomes dos DLCs; teste no Windows.
 
 ## Roteiro (combinado com o usuário em 2026-12-02)

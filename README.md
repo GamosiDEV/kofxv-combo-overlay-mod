@@ -196,7 +196,7 @@ Como ele confere cada passo:
 
 **Limites:** os tempos acima são aproximados, porque o KOF XV não publica os valores exatos, e ficam juntos em `src/tracker.hpp` para ajustar. Sem os dados da luta (veja abaixo), o overlay confere só o que você **aperta**: num link muito justo, ele pode marcar o passo e o golpe não sair no jogo.
 
-## Dados da luta (versão 2.52.0 do jogo)
+## Dados da luta
 
 O overlay lê três coisas da memória do jogo, sem alterar nada: o personagem de cada lado, a posição na tela e os hits do combo. Com isso:
 - **O passo só fica verde quando o golpe acerta.** Apertou certo e o golpe ainda não acertou: o passo fica **amarelo**. Se ele não acertar em cerca de 1 s, pisca vermelho com "não acertou (defendeu ou errou)". Se o contador de hits voltar a 0 no meio, aparece "o combo caiu". Correr, rolar (AB) e ativar o MAX (BC) não precisam acertar.
@@ -207,7 +207,7 @@ Tudo fica em Home > Add-ons > KOF Combos > aba **Dados da luta**, onde você tam
 
 **Quem é cada personagem:** o jogo identifica os personagens por códigos (KYO, IOR...). Dez foram conferidos no jogo (Shun'ei, Meitenkun, Benimaru, Heidern, Isla, Dolores, Terry, Leona, Ash e Mai). Os outros 29 do elenco base seguem a ordem dos times do jogo, que bate com o guia, mas ainda não foram conferidos: o menu mostra "ainda não conferido" e tem o botão **Está certo** e a lista **Quem é** para corrigir. Os personagens de DLC o overlay não sabe: na primeira vez, ele pede para você escolher quem é, e lembra.
 
-Só funciona na versão 2.52.0 do jogo. Em outra versão, a leitura se desliga sozinha e o overlay volta a conferir só os comandos.
+O mod acha esses pontos sozinho ao abrir o jogo, pelo formato do código (testado na versão 2.52.0), então uma atualização que só mude as coisas de lugar não quebra a leitura. Se algum ponto não for achado, a leitura se desliga, o overlay volta a conferir só os comandos e o menu (aba Dados da luta) e o `ReShade.log` dizem qual faltou.
 
 ## Defesa, contra-ataque e punição
 
