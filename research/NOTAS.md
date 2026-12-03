@@ -73,3 +73,13 @@ O UE4SS foi removido do jogo depois da pesquisa (cópia local em `research/local
 - `IsCounterDamaged`, `IsPunish`, `IsGuardCrash`: falta um teste dirigido, com contra-ataque ligado no treino.
 - Nomes dos DLCs (`D01`…`D23`): só mapear o que for visto no jogo.
 - Defesa pela memória: o UE4SS mostrou a guarda caindo ao defender (`GetGuard`), mas o campo na memória ainda não foi procurado.
+
+## Fase 4: sinais da tela e guarda (2026-12-03)
+
+Mesmo método (pares nome → `exec` da tabela de `UBattleHudValueGetter`, em 0x143f8b000…0x143f8f000; a outra tabela com os mesmos nomes, em 0x143f86000, é de outra classe):
+
+- Todas as funções `Is*` fazem: gerente = `*(0x1451997d0)` (0x1410efb40); bloco do jogador = gerente + (0xd69c + lado)×8 = gerente + 0x6B4E0 + 8×lado (0x1410efe60); valor = um bit do `uint32` em bloco + 4.
+- Bits: 0 `IsCounterDamaged` (0x141124070), 1 `IsCritical`, 2 `IsGuardCrash`, 3 `IsStun`, 4 `IsSuperCancel`, 5 `IsAdvancedCancel`, 6 `IsClimaxCancel`, 7 `IsReversalMove`, 8 `IsPunish` (0x141124310).
+- `GetGuard` (0x14127b500) = atual / máxima. Personagem do jogador: 0x1410eaaf0 → 0x141093ed0 = `*(gerente + 0x18 + 8×número)`. Atual = virtual +0x1150 (0x1410ac430: `movsx eax, word [rcx+0x74a]`). Máxima = virtual +0x1168 (0x1410ac950: `[[rcx+0x410]+0x28]`, 0 se o ponteiro for nulo).
+- O addon lê tudo isso em `gamestate.cpp`, conferindo as entradas da tabela virtual, e com `GameDiagnostics=1` grava no ReShade.log ("Pesquisa: sinais ... guarda ... hits ...") quando os sinais ou os hits mudam ou a guarda cai.
+- Falta conferir no jogo: de quem é o sinal (quem recebeu ou quem deu o contra-ataque), se é um pulso de poucos quadros, e se a guarda cai só na defesa.

@@ -25,6 +25,13 @@ constexpr uintptr_t kComboInner = 0xc20;
 constexpr uintptr_t kComboInnerFunction = 0xe65cd0; // RVA esperado em vtable +0xc20 (mov rax, [rcx+0x90]; ret)
 constexpr uintptr_t kComboObject = 0x90;
 constexpr uintptr_t kComboCount = 0x7ac;
+// Sinais da tela da luta (IsCounterDamaged, IsPunish... de UBattleHudValueGetter): gerente + 0x6B4E0 + 8*i
+constexpr uintptr_t kPlayerInfo = 0x6B4E0;
+constexpr uintptr_t kPlayerFlags = 4;
+// Guarda (GetGuard): atual = virtual +0x1150 (movsx eax, word [rcx+0x74a]); máxima = virtual +0x1168 ([[rcx+0x410]+0x28])
+constexpr uintptr_t kGuardVirtual = 0x1150, kGuardFunction = 0x10ac430;
+constexpr uintptr_t kGuardMaxVirtual = 0x1168, kGuardMaxFunction = 0x10ac950;
+constexpr uintptr_t kGuardValue = 0x74a, kGuardMaxObject = 0x410, kGuardMaxValue = 0x28;
 constexpr uintptr_t kIdIndexTable = 0xfe3b88;  // tabela de bytes do switch (função 0x140fe3960)
 constexpr uintptr_t kIdTargetTable = 0xfe3a84; // tabela de saltos do mesmo switch
 
@@ -87,6 +94,21 @@ bool read_combo(uintptr_t chara, int &hits)
 	return true;
 }
 
+// Guarda atual e máxima, só se a tabela virtual aponta para as funções conferidas
+bool read_guard(uintptr_t chara, int &cur, int &max)
+{
+	uintptr_t vt = 0, fn = 0, fn_max = 0, obj = 0;
+	int16_t value = 0;
+	int32_t value_max = 0;
+	if (!read_as(chara, vt) || !read_as(vt + kGuardVirtual, fn) || !read_as(vt + kGuardMaxVirtual, fn_max)) return false;
+	if (fn != g_base + kGuardFunction || fn_max != g_base + kGuardMaxFunction) return false;
+	if (!read_as(chara + kGuardValue, value) || !read_as(chara + kGuardMaxObject, obj)) return false;
+	if (obj != 0 && !read_as(obj + kGuardMaxValue, value_max)) return false;
+	cur = value;
+	max = obj != 0 ? value_max : 0;
+	return true;
+}
+
 uintptr_t chara_ptr(uintptr_t manager, int i)
 {
 	uintptr_t p = 0;
@@ -114,6 +136,19 @@ Snapshot read()
 		}
 		read_as(c[i] + kCharaPosX, s.x[i]);
 		if (!read_combo(c[i], s.combo[i])) s.combo_known = false;
+	}
+	s.guard_known = read_guard(c[0], s.guard[0], s.guard_max[0]) && read_guard(c[1], s.guard[1], s.guard_max[1]);
+	// Sinais: cada bloco diz de qual jogador é (byte +0)
+	s.flags_known = true;
+	for (int i = 0; i < 2; ++i) {
+		uint8_t number = 0xFF;
+		uint32_t flags = 0;
+		const uintptr_t info = manager + kPlayerInfo + 8u * static_cast<uintptr_t>(i);
+		if (!read_as(info, number) || !read_as(info + kPlayerFlags, flags) || number > 1) {
+			s.flags_known = false;
+			continue;
+		}
+		s.flags[number] = flags;
 	}
 	return s;
 }
