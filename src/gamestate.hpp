@@ -27,7 +27,8 @@ struct Snapshot {
 	bool combo_known = false;
 	int combo[2] = {0, 0}; // hits dados por cada jogador
 	bool flags_known = false;
-	uint32_t flags[2] = {0, 0}; // sinais que a tela da luta usa (veja os bits acima)
+	uint32_t flags[2] = {0, 0};      // sinais que a tela da luta usa (veja os bits acima), agora
+	uint32_t flags_seen[2] = {0, 0}; // sinais que ligaram desde a leitura anterior (vigia rápida)
 	bool guard_known = false;
 	int guard[2] = {0, 0}, guard_max[2] = {0, 0}; // guarda de cada jogador (cai quando defende)
 };
@@ -45,6 +46,12 @@ enum Flag : uint32_t {
 };
 
 Snapshot read();
+
+// Vigia rápida dos sinais: o jogo liga "contra-ataque"/"punição" por pouco tempo, entre uma leitura
+// por quadro e outra. Uma thread só de leitura olha cerca de mil vezes por segundo e guarda o que ligar.
+// start_watch: no primeiro quadro. stop_watch: no AddonUninit (antes do ReShade descarregar o addon).
+void start_watch();
+void stop_watch();
 
 // Texto para o ReShade.log: ponteiros, a função virtual dos hits e os bytes dela (para a pesquisa).
 std::string diagnostics(const Snapshot &s);

@@ -34,6 +34,9 @@
 #include "padshortcuts.hpp"
 
 extern "C" __declspec(dllexport) const char *NAME = "KOF Combos";
+// O ReShade chama isto antes de descarregar o addon: para a vigia rápida dos sinais da luta
+extern "C" __declspec(dllexport) void AddonUninit(HMODULE, HMODULE) { kofc_game::stop_watch(); }
+
 extern "C" __declspec(dllexport) const char *DESCRIPTION =
 	"Mostra na tela os combos que você escreveu em kof-combos.txt, para consultar durante o treino. "
 	"Atalhos (configuráveis no menu): F5 mostra/esconde, Shift+F5 modo memória, F6/F7 combo, Ctrl+F6/F7 categoria de barras, "
@@ -1865,27 +1868,28 @@ void update_game()
 		g.detected_id = g.unknown_id = 0;
 		return;
 	}
+	kofc_game::start_watch();
 	g.game = kofc_game::read();
 	// Pesquisa (GameDiagnostics=1): sinais da tela e guarda, quadro a quadro, só quando mudam
 	if (g.game_diag && g.game.in_battle) {
-		static uint32_t last_flags[2] = {0, 0};
+		static uint32_t last_flags[2] = {0, 0}; // sinais vistos pela vigia rápida
 		static int last_guard[2] = {0, 0}, last_hits[2] = {0, 0};
 		const kofc_game::Snapshot &gs = g.game;
 		bool log = false;
 		for (int i = 0; i < 2; ++i) {
-			if (gs.flags_known && gs.flags[i] != last_flags[i]) log = true;
+			if (gs.flags_known && gs.flags_seen[i] != last_flags[i]) log = true;
 			if (gs.guard_known && gs.guard[i] < last_guard[i]) log = true; // só quando cai (defesa)
 			if (gs.combo_known && gs.combo[i] != last_hits[i]) log = true;
 		}
 		if (log) {
 			char buf[256];
 			std::snprintf(buf, sizeof(buf), "Pesquisa: sinais P1=%03x P2=%03x (conhecidos=%d) | guarda P1=%d/%d P2=%d/%d (conhecida=%d) | hits P1=%d P2=%d",
-				gs.flags[0], gs.flags[1], gs.flags_known ? 1 : 0, gs.guard[0], gs.guard_max[0], gs.guard[1], gs.guard_max[1], gs.guard_known ? 1 : 0,
+				gs.flags_seen[0], gs.flags_seen[1], gs.flags_known ? 1 : 0, gs.guard[0], gs.guard_max[0], gs.guard[1], gs.guard_max[1], gs.guard_known ? 1 : 0,
 				gs.combo[0], gs.combo[1]);
 			reshade::log::message(reshade::log::level::info, buf);
 		}
 		for (int i = 0; i < 2; ++i) {
-			last_flags[i] = gs.flags[i];
+			last_flags[i] = gs.flags_seen[i];
 			last_guard[i] = gs.guard[i];
 			last_hits[i] = gs.combo[i];
 		}

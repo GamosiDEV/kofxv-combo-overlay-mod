@@ -4,6 +4,7 @@
 
 #include "gamestate.hpp"
 
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 
@@ -115,7 +116,58 @@ uintptr_t chara_ptr(uintptr_t manager, int i)
 	return read_as(manager + kCharaSlots + 8u * static_cast<uintptr_t>(i), p) ? p : 0;
 }
 
+// Vigia rápida
+std::atomic<uint32_t> g_seen[2] = {{0}, {0}};
+std::atomic<bool> g_stop{false};
+bool g_started = false;
+HMODULE g_self = nullptr;
+HANDLE g_thread = nullptr;
+
+void latch_flags()
+{
+	uintptr_t manager = 0;
+	if (!read_as(g_base + kBattleManager, manager) || manager == 0) return;
+	for (int i = 0; i < 2; ++i) {
+		uint8_t number = 0xFF;
+		uint32_t flags = 0;
+		const uintptr_t info = manager + kPlayerInfo + 8u * static_cast<uintptr_t>(i);
+		if (read_as(info, number) && number <= 1 && read_as(info + kPlayerFlags, flags) && flags != 0) g_seen[number].fetch_or(flags);
+	}
+}
+
+DWORD WINAPI watch_thread(LPVOID)
+{
+	while (!g_stop.load()) {
+		latch_flags();
+		Sleep(1);
+	}
+	// A thread segurou uma referência ao addon: solta aqui, já fora do código dele
+	FreeLibraryAndExitThread(g_self, 0);
+}
+
 } // namespace
+
+void start_watch()
+{
+	if (g_started || !check_version()) return;
+	g_started = true;
+	// Referência extra ao addon: ele não sai da memória enquanto a thread roda
+	if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&watch_thread), &g_self)) return;
+	g_thread = CreateThread(nullptr, 0, watch_thread, nullptr, 0, nullptr);
+	if (g_thread == nullptr) FreeLibrary(g_self);
+}
+
+// Chamada no AddonUninit (fora do DllMain): espera a thread sair e soltar a referência, para o ReShade
+// conseguir descarregar o addon de verdade (e carregar de novo do zero, se for o caso).
+void stop_watch()
+{
+	g_stop.store(true);
+	if (g_thread != nullptr) {
+		WaitForSingleObject(g_thread, 2000);
+		CloseHandle(g_thread);
+		g_thread = nullptr;
+	}
+}
 
 Snapshot read()
 {
@@ -150,6 +202,7 @@ Snapshot read()
 		}
 		s.flags[number] = flags;
 	}
+	for (int i = 0; i < 2; ++i) s.flags_seen[i] = g_seen[i].exchange(0) | s.flags[i];
 	return s;
 }
 
