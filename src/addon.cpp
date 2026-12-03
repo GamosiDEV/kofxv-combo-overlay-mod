@@ -111,6 +111,14 @@ struct State {
 	float opacity = 0.90f;
 	bool compact = false; // caixa compacta: só o combo, os passos e a situação
 
+	// Primeiro uso guiado (só para quem ainda não configurou os botões):
+	// 0 = desligado, 1 = configurar os botões, 2 = escolher o combo, 3 = pronto
+	int first_use = 0;
+	bool first_use_done = false;
+	bool nav_used = false;          // trocou personagem, barras ou combo pelos atalhos
+	ULONGLONG first_use_until = 0;  // o passo 3 some sozinho
+	int first_use_attempts = 0;     // tentativas quando o passo 2 começou
+
 	// Favoritos ("Personagem:Nome do combo") e busca no menu
 	std::set<std::string> favorites;
 	char search[128] = {};
@@ -292,6 +300,7 @@ void save_config()
 	reshade::set_config_value(nullptr, kSection, "Opacity", g.opacity);
 	reshade::set_config_value(nullptr, kSection, "Compact", g.compact);
 	reshade::set_config_value(nullptr, kSection, "FontAutoSet", g.font_auto_done);
+	reshade::set_config_value(nullptr, kSection, "FirstUseDone", g.first_use_done);
 	std::string favs;
 	for (const std::string &f : g.favorites) favs += (favs.empty() ? "" : "|") + f;
 	reshade::set_config_value(nullptr, kSection, "Favorites", favs.c_str());
@@ -376,6 +385,11 @@ void load_config()
 	if (read_text("Category", text)) g.wanted_category = text;
 	if (read_text("ComboName", text)) g.wanted_combo_name = text;
 	if (read_text("Buttons", text)) g.mapping = kofc::ButtonMapping::from_string(text);
+	reshade::get_config_value(nullptr, kSection, "FirstUseDone", g.first_use_done);
+	if (!g.first_use_done) {
+		if (g.mapping.entries.empty()) g.first_use = 1; // instalação nova: mostra os primeiros passos
+		else g.first_use_done = true;                   // quem já usava o mod não precisa
+	}
 	if (read_text("KeyboardDirections", text)) g.kbd = kofc::KeyboardDirections::from_string(text);
 	reshade::get_config_value(nullptr, kSection, "UseGameData", g.game_data);
 	int player = g.player + 1;
@@ -828,12 +842,12 @@ void handle_keys(reshade::api::effect_runtime *rt)
 	if (hotkey_pressed(rt, A::ToggleVisible)) { g.visible = !g.visible; changed = true; }
 	if (hotkey_pressed(rt, A::ToggleMemory)) { g.memory = !g.memory; changed = true; }
 	if (hotkey_pressed(rt, A::Mirror)) { g.mirrored = !g.mirrored; g.auto_side = false; changed = true; }
-	if (hotkey_pressed(rt, A::PrevCombo)) { step_combo(-1); changed = true; }
-	if (hotkey_pressed(rt, A::NextCombo)) { step_combo(+1); changed = true; }
-	if (hotkey_pressed(rt, A::PrevCategory)) { step_category(-1); changed = true; }
-	if (hotkey_pressed(rt, A::NextCategory)) { step_category(+1); changed = true; }
-	if (hotkey_pressed(rt, A::PrevCharacter)) { step_character(-1); changed = true; }
-	if (hotkey_pressed(rt, A::NextCharacter)) { step_character(+1); changed = true; }
+	if (hotkey_pressed(rt, A::PrevCombo)) { g.nav_used = true; step_combo(-1); changed = true; }
+	if (hotkey_pressed(rt, A::NextCombo)) { g.nav_used = true; step_combo(+1); changed = true; }
+	if (hotkey_pressed(rt, A::PrevCategory)) { g.nav_used = true; step_category(-1); changed = true; }
+	if (hotkey_pressed(rt, A::NextCategory)) { g.nav_used = true; step_category(+1); changed = true; }
+	if (hotkey_pressed(rt, A::PrevCharacter)) { g.nav_used = true; step_character(-1); changed = true; }
+	if (hotkey_pressed(rt, A::NextCharacter)) { g.nav_used = true; step_character(+1); changed = true; }
 	if (hotkey_pressed(rt, A::NextOption)) step_variation(0);
 	if (hotkey_pressed(rt, A::NextOption2)) step_variation(1);
 	if (hotkey_pressed(rt, A::ToggleDetails)) { g.show_details = !g.show_details; changed = true; }
@@ -1224,6 +1238,7 @@ struct Row {
 struct Card {
 	std::vector<Row> rows;
 	bool accent = false;
+	bool highlight = false; // borda dourada (primeiros passos)
 };
 
 ImVec2 card_size(const Card &c, float pad, float &inner_w)
@@ -1243,7 +1258,8 @@ void draw_card(ImDrawList *dl, const Card &c, ImVec2 pos, ImVec2 size, float inn
 	const float round = s * 0.22f;
 	const int alpha = static_cast<int>(std::clamp(g.opacity, 0.0f, 1.0f) * 255.0f);
 	dl->AddRectFilled(pos, end, (pal::bg & 0x00FFFFFFu) | (static_cast<ImU32>(alpha) << 24), round, 0);
-	dl->AddRect(pos, end, (pal::border & 0x00FFFFFFu) | (static_cast<ImU32>(std::min(255, alpha + 30)) << 24), round, 0, 1.0f);
+	if (c.highlight) dl->AddRect(pos, end, pal::gold, round, 0, std::max(1.5f, s * 0.06f));
+	else dl->AddRect(pos, end, (pal::border & 0x00FFFFFFu) | (static_cast<ImU32>(std::min(255, alpha + 30)) << 24), round, 0, 1.0f);
 	if (c.accent) dl->AddRectFilled(pos, ImVec2(pos.x + std::max(3.0f, s * 0.1f), end.y), pal::gold, round, ImDrawFlags_RoundCornersLeft);
 	float y = pos.y + pad;
 	const float x = pos.x + pad + (c.accent ? pad * 0.15f : 0.0f);
@@ -1761,6 +1777,82 @@ void update_game()
 	}
 }
 
+// ---------------------------------------------------------------- primeiro uso guiado
+
+void finish_first_use()
+{
+	g.first_use = 0;
+	g.first_use_done = true;
+	save_config();
+}
+
+void start_first_use()
+{
+	g.first_use = g.mapping.entries.empty() ? 1 : 2;
+	g.first_use_done = false;
+	g.nav_used = false;
+	g.first_use_attempts = g.tracker.attempts();
+	save_config();
+}
+
+// Cada passo avança sozinho quando a pessoa faz o que ele pede.
+void update_first_use()
+{
+	if (g.first_use == 1 && !cal.active && !g.mapping.entries.empty()) {
+		g.first_use = 2;
+		g.nav_used = false;
+		g.first_use_attempts = g.tracker.attempts();
+	} else if (g.first_use == 2 && (g.nav_used || g.tracker.attempts() > g.first_use_attempts)) {
+		g.first_use = 3;
+		g.first_use_until = GetTickCount64() + 25000;
+	} else if (g.first_use == 3 && GetTickCount64() > g.first_use_until) {
+		finish_first_use();
+	}
+}
+
+std::vector<Row> first_use_rows(float s, float max_w)
+{
+	using A = kofc::Action;
+	std::vector<Row> rows;
+	const std::string menu = kofc::hotkey_label(g.reshade_menu_key, key_name(g.reshade_menu_key.vk));
+	rows.push_back(title_row("Primeiros passos", s * 0.5f, "Passo " + std::to_string(g.first_use) + " de 3", s * 0.42f, 0.0f));
+	std::string head;
+	std::vector<std::string> lines;
+	if (g.first_use == 1) {
+		head = "Configure os seus bot\xC3\xB5" "es";
+		lines.push_back("O mod precisa saber qual bot\xC3\xA3o do seu controle (ou teclado) \xC3\xA9 o A, B, C e D do jogo.");
+		lines.push_back("Abra a tela de configura\xC3\xA7\xC3\xA3o de bot\xC3\xB5" "es do KOF XV, que mostra qual \xC3\xA9 qual, e aperte " + key_label(A::Calibrate) + ".");
+	} else if (g.first_use == 2) {
+		head = "Escolha o combo";
+		if (game_live() && g.auto_character && g.detected_id > 0 && g.unknown_id == 0)
+			lines.push_back("A lista j\xC3\xA1 est\xC3\xA1 no personagem que voc\xC3\xAA est\xC3\xA1 jogando.");
+		else
+			lines.push_back("Personagem: " + pair_label(A::PrevCharacter, A::NextCharacter) + ".");
+		lines.push_back("Barras: " + pair_label(A::PrevCategory, A::NextCategory) + ".   Combo: " + pair_label(A::PrevCombo, A::NextCombo) +
+			".   Como executar: " + key_label(A::ToggleDetails) + ".");
+		lines.push_back("Tamb\xC3\xA9m d\xC3\xA1 para procurar o combo pelo nome no menu: " + menu + " > Add-ons > KOF Combos.");
+	} else {
+		head = "Pronto! Fa\xC3\xA7" "a o combo no modo Treino";
+		lines.push_back("Cada golpe vira um bloco: fica verde quando acerta e vermelho onde o combo cai.");
+		lines.push_back(key_label(A::ToggleVisible) + " esconde a caixa.   " + key_label(A::ToggleMemory) + " liga o modo mem\xC3\xB3ria.");
+		lines.push_back("Para mudar a caixa de lugar, abra o menu (" + menu + ") e arraste a caixa com o mouse.");
+	}
+	{
+		const float hf = s * 0.62f;
+		const ImVec2 hm = measure_bold(head.c_str(), hf);
+		Row r;
+		r.gap = s * 0.2f;
+		r.w = hm.x;
+		r.h = hm.y;
+		r.draw = [=](ImDrawList *dl, float x, float y, float) { draw_bold(dl, ImVec2(x, y), hf, pal::gold, head); };
+		rows.push_back(std::move(r));
+	}
+	for (const std::string &l : lines) rows.push_back(text_row(l, s * 0.46f, IM_COL32(230, 228, 234, 255), max_w, s * 0.14f));
+	if (g.first_use < 3)
+		rows.push_back(text_row("Para pular esta ajuda: menu " + menu + " > Add-ons > KOF Combos > aba Treino.", s * 0.4f, pal::muted, max_w, s * 0.25f));
+	return rows;
+}
+
 // Com o menu do mod aberto, clicar na caixa e arrastar muda o lugar dela.
 void handle_drag()
 {
@@ -1796,6 +1888,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	handle_keys(rt);
 	handle_drag();
 	update_game();
+	update_first_use();
 
 	// Pesquisa: o que dá para ler da luta (só leitura de memória)
 	if (g.game_diag && GetTickCount64() - g.game_diag_last >= 250) {
@@ -2235,11 +2328,15 @@ void on_overlay(reshade::api::effect_runtime *rt)
 			{kofc::hotkey_label(g.reshade_menu_key, key_name(g.reshade_menu_key.vk)), "menu"}}), tiny, kMuted, max_body, gap * 0.2f));
 	}
 	g.card_valid = false;
-	std::vector<Card> cards(3);
+	std::vector<Card> cards(4);
 	cards[0].rows = std::move(rows);
 	cards[0].accent = true;
-	cards[1].rows = std::move(guide_rows);
-	cards[2].rows = std::move(inputs);
+	if (g.first_use != 0 && g.visible && !cal.active) {
+		cards[1].rows = first_use_rows(s, std::min(max_body, std::max(W * 0.4f, s * 14.0f)));
+		cards[1].highlight = true;
+	}
+	cards[2].rows = std::move(guide_rows);
+	cards[3].rows = std::move(inputs);
 	draw_cards(cards, s, pad, W, H);
 }
 
@@ -3048,6 +3145,14 @@ bool tab_training()
 	changed |= ImGui::Checkbox(("Mostrar o hist\xC3\xB3rico de comandos (" + key_label(kofc::Action::ToggleHistory) + ")###hist").c_str(), &g.show_history);
 	help("Mostra cada direção e botão que você aperta, com quantos quadros durou. Bom para achar onde o comando saiu errado.");
 	changed |= ImGui::Checkbox("Mostrar os atalhos no rodap\xC3\xA9 da caixa###hint", &g.show_hint);
+
+	ImGui::Spacing();
+	if (g.first_use != 0) {
+		if (ImGui::Button("Pular a ajuda de primeiros passos", ImVec2(0, 0))) finish_first_use();
+	} else if (ImGui::Button("Ver a ajuda de primeiros passos de novo", ImVec2(0, 0))) {
+		start_first_use();
+	}
+	help("Um cartão que explica, em 3 passos, como configurar os botões, escolher o combo e treinar. Aparece sozinho na primeira vez.");
 	return changed;
 }
 
