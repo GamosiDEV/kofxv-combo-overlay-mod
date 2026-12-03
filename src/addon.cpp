@@ -104,6 +104,9 @@ struct State {
 	kofc_game::Snapshot game;
 	int detected_id = 0; // personagem do jogo já aplicado na lista (0 = ainda não)
 	int unknown_id = 0;  // personagem do jogo que não sei quem é
+	// Defesa: a guarda do adversário cai quando ele defende (conferido no jogo)
+	int last_opp_guard = -1;
+	ULONGLONG opp_guard_drop = 0; // quando a guarda do adversário caiu pela última vez
 
 	bool config_loaded = false;
 	bool visible = true;
@@ -156,6 +159,7 @@ struct State {
 	int flash = 0;           // 1 = completou, 2 = caiu
 	int flash_step = -1;
 	kofc::ComboTracker::DropReason flash_reason = kofc::ComboTracker::DropReason::None;
+	int flash_guard = 0; // na queda: 1 = o adversário defendeu, -1 = não encostou, 0 = sem os dados da guarda
 	ULONGLONG flash_until = 0;
 };
 
@@ -1887,10 +1891,15 @@ void update_game()
 		}
 	}
 	if (!g.game.supported || !g.game.in_battle) {
+		g.last_opp_guard = -1;
 		g.detected_id = 0; // na próxima luta aplica de novo
 		return;
 	}
 	const int me = g.player, op = 1 - g.player;
+	if (g.game.guard_known) {
+		if (g.last_opp_guard >= 0 && g.game.guard[op] < g.last_opp_guard) g.opp_guard_drop = GetTickCount64();
+		g.last_opp_guard = g.game.guard[op];
+	}
 	if (g.auto_side) {
 		// O combo é escrito virado para a direita: à direita do adversário, espelha. Folga de 1 unidade.
 		const float d = g.game.x[me] - g.game.x[op];
@@ -2090,6 +2099,8 @@ void on_overlay(reshade::api::effect_runtime *rt)
 				g.flash = 2;
 				g.flash_step = g.tracker.last_drop_step();
 				g.flash_reason = g.tracker.last_drop_reason();
+				// A guarda do adversário caiu no último segundo e pouco: foi defesa
+				g.flash_guard = !(game_live() && g.game.guard_known) ? 0 : (GetTickCount64() - g.opp_guard_drop <= 1500 ? 1 : -1);
 				g.flash_until = GetTickCount64() + 1200;
 			}
 			// No ReShade.log, para entender depois um resultado estranho
@@ -2100,7 +2111,8 @@ void on_overlay(reshade::api::effect_runtime *rt)
 				if (ev == kofc::ComboTracker::Event::Completed) line += "saiu";
 				else
 					line += "caiu no passo " + std::to_string(g.tracker.last_drop_step() + 1) + " (" +
-						(why == R::NoHit ? "não acertou" : why == R::Broke ? "hits voltaram a 0" : why == R::Restarted ? "recomeçou" : "parou") + ")";
+						(why == R::NoHit ? "não acertou" : why == R::Broke ? "hits voltaram a 0" : why == R::Restarted ? "recomeçou" : "parou") +
+						(g.flash_guard > 0 ? ", defendeu" : g.flash_guard < 0 && why == R::NoHit ? ", não encostou" : "") + ")";
 				line += " | hits " + (hits < 0 ? std::string("desconhecidos") : std::to_string(hits)) + " | " +
 					std::to_string(g.tracker.completions()) + " de " + std::to_string(g.tracker.attempts());
 				std::string tl;
@@ -2297,9 +2309,19 @@ void on_overlay(reshade::api::effect_runtime *rt)
 						lead_col = pal::bad;
 						const std::string n = std::to_string(g.flash_step + 1);
 						right1 = "Passo " + n + " de " + std::to_string(nsteps);
-						if (g.flash_reason == R::NoHit && g.flash_step == 0) { lead = "! O primeiro golpe n\xC3\xA3o acertou."; advice = "Confira a dist\xC3\xA2ncia e a guarda."; }
-						else if (g.flash_reason == R::NoHit) { lead = "! O passo " + n + " n\xC3\xA3o acertou."; advice = "Defendeu ou errou."; }
-						else if (g.flash_reason == R::Broke) { lead = "! O combo caiu no passo " + n + "."; advice = "Confira o tempo desse comando."; }
+						const bool blocked = g.flash_guard > 0, whiffed = g.flash_guard < 0;
+						if (g.flash_reason == R::NoHit && g.flash_step == 0) {
+							if (blocked) { lead = "! O primeiro golpe foi defendido."; advice = "O advers\xC3\xA1rio estava defendendo."; }
+							else if (whiffed) { lead = "! O primeiro golpe n\xC3\xA3o encostou."; advice = "Confira a dist\xC3\xA2ncia."; }
+							else { lead = "! O primeiro golpe n\xC3\xA3o acertou."; advice = "Confira a dist\xC3\xA2ncia e a guarda."; }
+						} else if (g.flash_reason == R::NoHit) {
+							if (blocked) { lead = "! O passo " + n + " foi defendido."; advice = "O advers\xC3\xA1rio j\xC3\xA1 tinha se recuperado."; }
+							else if (whiffed) { lead = "! O passo " + n + " n\xC3\xA3o encostou."; advice = "O golpe saiu, mas n\xC3\xA3o pegou no advers\xC3\xA1rio."; }
+							else { lead = "! O passo " + n + " n\xC3\xA3o acertou."; advice = "Defendeu ou errou."; }
+						} else if (g.flash_reason == R::Broke) {
+							lead = "! O combo caiu no passo " + n + ".";
+							advice = blocked ? "O advers\xC3\xA1rio se recuperou e defendeu." : "Confira o tempo desse comando.";
+						}
 						else if (g.flash_reason == R::Restarted) { lead = "! Recome\xC3\xA7ou no meio."; advice = "Tinha parado no passo " + n + "."; }
 						else { lead = "! Parou no passo " + n + "."; }
 					} else if (g.memory && g.tracker.current() == 0) {

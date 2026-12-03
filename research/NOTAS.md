@@ -83,3 +83,9 @@ Mesmo método (pares nome → `exec` da tabela de `UBattleHudValueGetter`, em 0x
 - `GetGuard` (0x14127b500) = atual / máxima. Personagem do jogador: 0x1410eaaf0 → 0x141093ed0 = `*(gerente + 0x18 + 8×número)`. Atual = virtual +0x1150 (0x1410ac430: `movsx eax, word [rcx+0x74a]`). Máxima = virtual +0x1168 (0x1410ac950: `[[rcx+0x410]+0x28]`, 0 se o ponteiro for nulo).
 - O addon lê tudo isso em `gamestate.cpp`, conferindo as entradas da tabela virtual, e com `GameDiagnostics=1` grava no ReShade.log ("Pesquisa: sinais ... guarda ... hits ...") quando os sinais ou os hits mudam ou a guarda cai.
 - Falta conferir no jogo: de quem é o sinal (quem recebeu ou quem deu o contra-ataque), se é um pulso de poucos quadros, e se a guarda cai só na defesa.
+
+### Teste no jogo (2026-12-03, Shun'ei contra o boneco do treino)
+
+- **Guarda: confirmada.** Defendendo, a guarda do boneco caiu a cada golpe (1000 → 940 → 890 → 851…, até 534) com os hits em 0, e depois se recuperou. Golpe que acerta sobe os hits e não mexe na guarda; golpe no vento não mexe em nada. Valores na mesma escala do UE4SS (0,940 = 940/1000).
+- **Sinais (`Is*`): ficaram em 0 o teste inteiro**, nos dois lados, com a leitura conferida (bloco do jogador com número 0/1). O usuário tentou contra-ataque e punição, mas não confirmou se o jogo mostrou "COUNTER"/"PUNISH" na tela. Em aberto: os sinais podem não ligar no Treino, ou não ter acontecido nenhum contra-ataque/punição.
+- O addon passou a usar a queda da guarda do adversário (até 1,5 s antes da queda do combo) para dizer "foi defendido" ou "não encostou".
