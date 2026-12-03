@@ -90,6 +90,12 @@ Com o jogo aberto, aperte **Home** > aba **Add-ons** > **KOF Combos** > aba **Me
 
 Embaixo fica a lista de combos do personagem: clique no nome para mostrar na tela, **Editar** para mudar e **Apagar** (pede confirmação). Antes de cada gravação, a versão anterior do arquivo fica salva em `kof-combos.txt.bak`.
 
+## Gravar um combo
+
+Aperte **Ctrl+F9** (ou o botão na aba Meus combos) e faça o combo no Treino. A gravação começa no primeiro botão e termina quando o contador de hits volta a zero (sem os dados da luta, 1,5 s depois do último botão). Os especiais são reconhecidos com as mesmas regras da marcação dos passos (meia-lua, Z, meia-volta, carga...), e, com os dados da luta, só entram os golpes que acertaram. A caixa mostra o combo gravado e o editor da aba **Meus combos** fica preenchido com o personagem, um nome ("Gravado 03/12 14:30") e a notação, pronto para salvar.
+
+O que o mod não tem como saber, e por isso é bom conferir antes de salvar: se o golpe foi de perto ou de longe (`cl.`/`f.`), se foi no ar, e se cada golpe foi cancelado ou ligado. Ele põe `>` antes de especiais e `,` entre os outros.
+
 ## Escrever seus combos no arquivo
 
 Também dá para editar `kof-combos.txt` no Bloco de Notas (ou pelo botão **Abrir arquivo** no menu do ReShade > Add-ons > KOF Combos). Salve, e o overlay atualiza sozinho em até 1 segundo, com o jogo aberto.
@@ -250,6 +256,7 @@ No menu dá para escolher se ela some depois de 1, 2 ou 3 golpes. O modo memóri
 | Shift + F9 | configurar os botões (A, B, C, D) |
 | Ctrl + F4 | favoritar / tirar dos favoritos o combo da tela |
 | Ctrl + F5 | rotina de treino com os favoritos (liga / desliga) |
+| Ctrl + F9 | gravar um combo (começa / cancela) |
 | Home | menu do ReShade: na aba Add-ons ficam tamanho, posição, transparência e a lista de combos |
 
 **Pelo controle:** segure o **Back** (Share/Select) e aperte: direcional para os lados = combo, para cima/baixo = barras, LB/RB = personagem, Y = como executar, X = modo memória, B = opção de início, A = mostrar/esconder a caixa, L3 = favoritar, R3 = rotina de treino. O jogo também recebe esses botões (o personagem pode andar ou golpear), e a marcação dos passos não conta enquanto o Back está seguro. O botão de segurar pode ser trocado na aba Controle do menu.

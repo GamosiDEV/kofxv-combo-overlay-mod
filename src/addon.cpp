@@ -33,6 +33,7 @@
 #include "inifile.hpp"
 #include "padshortcuts.hpp"
 #include "stats.hpp"
+#include "recorder.hpp"
 
 extern "C" __declspec(dllexport) const char *NAME = "KOF Combos";
 // O ReShade chama isto antes de descarregar o addon: para a vigia rápida dos sinais da luta
@@ -144,6 +145,12 @@ struct State {
 	int streak = 0;
 	std::string routine_msg;
 	ULONGLONG routine_msg_until = 0;
+
+	// Gravar um combo (Ctrl+F9): o que acertou vira notação no editor
+	kofc::ComboRecorder recorder;
+	std::string recorded;      // última gravação
+	int recorded_hits = -1;
+	ULONGLONG recorded_until = 0;
 
 	// Favoritos ("Personagem:Nome do combo") e busca no menu
 	std::set<std::string> favorites;
@@ -889,6 +896,8 @@ void update_key_capture(reshade::api::effect_runtime *rt)
 
 void toggle_favorite(); // mais abaixo (precisam dos favoritos e da rotina)
 void toggle_routine();
+void toggle_recording();
+void fill_editor_with_recording(); // no editor, mais abaixo
 
 void handle_keys(reshade::api::effect_runtime *rt)
 {
@@ -911,6 +920,7 @@ void handle_keys(reshade::api::effect_runtime *rt)
 	if (hotkey_pressed(rt, A::Calibrate)) { start_calibration({0, 1, 2, 3}); changed = true; }
 	if (hotkey_pressed(rt, A::ToggleFavorite)) toggle_favorite();
 	if (hotkey_pressed(rt, A::ToggleRoutine)) toggle_routine();
+	if (hotkey_pressed(rt, A::RecordCombo)) toggle_recording();
 	if (changed) save_config();
 }
 
@@ -2100,6 +2110,18 @@ void toggle_favorite()
 
 bool enter_favorites();
 
+void toggle_recording()
+{
+	if (g.recorder.active()) {
+		g.recorder.cancel();
+		notice("Grava\xC3\xA7\xC3\xA3o cancelada.");
+		return;
+	}
+	g.recorder.start();
+	g.recorded.clear();
+	g.recorded_until = 0;
+}
+
 void toggle_routine()
 {
 	g.routine = !g.routine;
@@ -2236,7 +2258,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	}
 
 	RawInput raw;
-	if (focused && (g.show_history || cal.active || checking || tracking || g.pad_keys.enabled || g.capturing_pad_hold)) {
+	if (focused && (g.show_history || cal.active || checking || tracking || g.pad_keys.enabled || g.capturing_pad_hold || g.recorder.active())) {
 		raw = read_raw(rt, cal.active);
 		update_calibration(rt, raw);
 		// Menu: trocar o botão de segurar (o primeiro botão do controle que for apertado, menos o direcional)
@@ -2256,8 +2278,23 @@ void on_overlay(reshade::api::effect_runtime *rt)
 		const uint8_t buttons = g.mapping.buttons_for(raw.pressed);
 		const double t = now_ms();
 		g.history.push(dir, buttons, t);
+		// Gravando um combo: o que for apertado vai para o gravador (a marcação fica parada)
+		if (g.recorder.active() && !g.pad_keys.holding()) {
+			const char relative = g.mirrored ? kofc::mirror_digits(std::string(1, dir))[0] : dir;
+			const int hits = game_live() && g.game.combo_known ? g.game.combo[g.player] : -1;
+			g.recorder.update(relative, buttons, t, hits);
+			if (g.recorder.finished()) {
+				g.recorded = g.recorder.notation();
+				g.recorded_hits = g.recorder.hits();
+				g.recorded_until = GetTickCount64() + 30000;
+				g.recorder.cancel();
+				if (!g.recorded.empty()) fill_editor_with_recording();
+				else notice("Nada foi gravado: nenhum golpe acertou. Aperte " + key_label(kofc::Action::RecordCombo) + " para tentar de novo.");
+				reshade::log::message(reshade::log::level::info, ("Gravado: " + g.recorded).c_str());
+			}
+		}
 		// Segurando o botão de atalho, os botões são atalhos, não golpes: a marcação não conta
-		if (tracking && !g.pad_keys.holding()) {
+		else if (tracking && !g.pad_keys.holding()) {
 			// O combo é escrito com o personagem virado para a direita: do lado P2, frente é a esquerda da tela.
 			const char relative = g.mirrored ? kofc::mirror_digits(std::string(1, dir))[0] : dir;
 			// Com os dados do jogo, o passo só fica verde quando o golpe acerta.
@@ -2623,6 +2660,36 @@ void on_overlay(reshade::api::effect_runtime *rt)
 			rows.push_back(text_row("Modo mem\xC3\xB3ria precisa dos bot\xC3\xB5" "es configurados (" + key_label(kofc::Action::Calibrate) + ").", body_font, pal::bad, max_body, gap * 0.5f));
 	}
 
+	// Cartão da gravação: "Gravando..." e, depois, o combo gravado
+	std::vector<Row> record_rows;
+	if (g.recorder.active() || (!g.recorded.empty() && GetTickCount64() < g.recorded_until)) {
+		const float rf = s * 0.48f;
+		const std::string rec_key = key_label(kofc::Action::RecordCombo);
+		if (g.recorder.active()) {
+			record_rows.push_back(title_row(g.recorder.recording() ? "Gravando..." : "Gravar um combo", s * 0.62f, rec_key.empty() ? std::string() : rec_key + " cancela", s * 0.42f, 0.0f));
+			record_rows.push_back(text_row(g.recorder.recording() ? "Fa\xC3\xA7" "a o combo. A grava\xC3\xA7\xC3\xA3o termina quando o contador de hits voltar a zero."
+				: "Fa\xC3\xA7" "a o combo no Treino: a grava\xC3\xA7\xC3\xA3o come\xC3\xA7" "a no primeiro bot\xC3\xA3o.", rf, pal::text, max_body, s * 0.2f));
+			if (!game_live()) record_rows.push_back(text_row("Sem os dados da luta: entra tudo o que voc\xC3\xAA apertar, e termina 1,5 s depois do \xC3\xBAltimo bot\xC3\xA3o.", s * 0.42f, pal::muted, max_body, s * 0.15f));
+		} else {
+			record_rows.push_back(title_row("Combo gravado", s * 0.62f, g.recorded_hits > 0 ? std::to_string(g.recorded_hits) + " hits" : std::string(), s * 0.42f, 0.0f));
+			const float cs2 = s * 0.7f;
+			const std::vector<kofc::Token> toks = kofc::tokenize(g.recorded);
+			auto chips = std::make_shared<std::vector<Chip>>(build_chips(toks, kofc::build_steps(toks), cs2, g.mirrored));
+			const ImVec2 sz = flow_chips(*chips, cs2, max_body);
+			auto states = std::make_shared<std::vector<uint8_t>>(chips->size() + 8, kChipPending);
+			Row r;
+			r.w = sz.x;
+			r.h = sz.y;
+			r.gap = s * 0.25f;
+			r.draw = [chips, states, cs2](ImDrawList *dl, float x, float y, float) { draw_chips(dl, *chips, ImVec2(x, y), cs2, *states, true); };
+			record_rows.push_back(std::move(r));
+			record_rows.push_back(text_row(g.recorded, s * 0.44f, pal::muted, max_body, s * 0.15f));
+			record_rows.push_back(text_row("Para salvar: menu " + kofc::hotkey_label(g.reshade_menu_key, key_name(g.reshade_menu_key.vk)) +
+				" > Add-ons > KOF Combos > aba Meus combos: j\xC3\xA1 est\xC3\xA1 preenchido. Confira antes: \">\" cancela e \",\" liga, e perto/longe (cl./f.) n\xC3\xA3o d\xC3\xA1 para saber.",
+				s * 0.42f, pal::gold_text, max_body, s * 0.2f));
+		}
+	}
+
 	// Cartão do controle: configuração dos botões, avisos e histórico de comandos
 	std::vector<Row> inputs;
 	const float cf = s * 0.48f, cf_small = s * 0.42f;
@@ -2715,7 +2782,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 			{pair_label(A::PrevCombo, A::NextCombo), "combo"}, {pair_label(A::PrevCategory, A::NextCategory), "barras"},
 			{pair_label(A::PrevCharacter, A::NextCharacter), "personagem"}}), tiny, kMuted, max_body, 0.0f));
 		rows.push_back(text_row(join({{key_label(A::NextOption), "opção de início"}, {key_label(A::ToggleDetails), "como executar"},
-			{key_label(A::ToggleFavorite), "favoritar"}, {key_label(A::ToggleRoutine), "rotina"},
+			{key_label(A::ToggleFavorite), "favoritar"}, {key_label(A::ToggleRoutine), "rotina"}, {key_label(A::RecordCombo), "gravar"},
 			{key_label(A::Mirror), "lado"}, {key_label(A::ToggleHistory), "comandos"}, {key_label(A::Calibrate), "botões"},
 			{kofc::hotkey_label(g.reshade_menu_key, key_name(g.reshade_menu_key.vk)), "menu"}}), tiny, kMuted, max_body, gap * 0.2f));
 		if (g.pad_keys.enabled && xpad.index >= 0)
@@ -2723,9 +2790,11 @@ void on_overlay(reshade::api::effect_runtime *rt)
 				tiny, kMuted, max_body, gap * 0.2f));
 	}
 	g.card_valid = false;
-	std::vector<Card> cards(4);
+	std::vector<Card> cards(5);
 	cards[0].rows = std::move(rows);
 	cards[0].accent = true;
+	cards[4].rows = std::move(record_rows);
+	cards[4].highlight = true;
 	if (g.first_use != 0 && g.visible && !cal.active) {
 		cards[1].rows = first_use_rows(s, std::min(max_body, std::max(W * 0.4f, s * 14.0f)));
 		cards[1].highlight = true;
@@ -2750,6 +2819,24 @@ struct Editor {
 	bool message_is_error = false;
 };
 Editor ed;
+
+void copy_to(char *dst, size_t size, const std::string &src);
+
+// Depois de gravar: o editor (aba Meus combos) já fica com o personagem, um nome e a notação
+void fill_editor_with_recording()
+{
+	if (const kofc::LibraryCharacter *ch = current_character()) copy_to(ed.character, sizeof(ed.character), ch->name);
+	SYSTEMTIME t;
+	GetLocalTime(&t);
+	char name[64];
+	std::snprintf(name, sizeof(name), "Gravado %02u/%02u %02u:%02u", t.wDay, t.wMonth, t.wHour, t.wMinute);
+	copy_to(ed.name, sizeof(ed.name), name);
+	copy_to(ed.notation, sizeof(ed.notation), g.recorded);
+	copy_to(ed.note, sizeof(ed.note), g.recorded_hits > 0 ? std::to_string(g.recorded_hits) + " hits" : std::string());
+	ed.editing_line = 0;
+	ed.message = "Combo gravado: confira a nota\xC3\xA7\xC3\xA3o e o nome, e salve.";
+	ed.message_is_error = false;
+}
 
 void copy_to(char *dst, size_t size, const std::string &src)
 {
@@ -3653,6 +3740,9 @@ bool tab_my_combos()
 	if (!g.load_error.empty()) ImGui::TextColored(kMenuWarn, "%s", g.load_error.c_str());
 	for (const kofc::Problem &p : g.file.problems) ImGui::TextColored(kMenuWarn, "Linha %d: %s", p.line, p.message.c_str());
 	ImGui::Separator();
+	if (ImGui::Button(g.recorder.active() ? "Cancelar a grava\xC3\xA7\xC3\xA3o###rec" : ("Gravar um combo (" + key_label(kofc::Action::RecordCombo) + ")###rec").c_str(), ImVec2(0, 0)))
+		toggle_recording();
+	help("Feche este menu e faça o combo no Treino: o que acertou vira notação aqui no editor, pronta para salvar. Confira antes de salvar: \">\" cancela e \",\" liga, e perto/longe (cl./f.) não dá para saber pelo controle.");
 	ImGui::PushID("editor");
 	draw_editor();
 	ImGui::PopID();

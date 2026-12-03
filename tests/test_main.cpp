@@ -9,6 +9,7 @@
 #include "padshortcuts.hpp"
 #include "stats.hpp"
 #include "gamescan.hpp"
+#include "recorder.hpp"
 #include <chrono>
 #include <cstdlib>
 #include "notation.hpp"
@@ -907,6 +908,75 @@ static void test_gamescan()
 	std::printf("  números internos com personagem: %d\n", mapped);
 }
 
+// Gravar um combo: o que foi apertado (e acertou) vira notação
+static void test_recorder()
+{
+	using namespace kofc;
+	const uint8_t A = kBtnA, B = kBtnB, C = kBtnC;
+	double now = 0;
+	ComboRecorder r;
+	auto feed = [&](char dir, uint8_t held, int frames, int hits) {
+		for (int i = 0; i < frames; ++i) {
+			r.update(dir, held, now, hits);
+			now += 1000.0 / 60.0;
+		}
+	};
+	{ // 2B, 2A > 236A com os hits do jogo; termina quando o contador volta a 0
+		r.start();
+		feed('5', 0, 5, 0);
+		feed('2', B, 2, 0);
+		feed('2', 0, 3, 1);
+		feed('2', A, 2, 1);
+		feed('2', 0, 3, 2);
+		feed('3', 0, 2, 2);
+		feed('6', A, 2, 2);
+		feed('6', 0, 3, 3);
+		EXPECT_EQ(std::to_string(r.finished()), "0");
+		feed('5', 0, 2, 0);
+		EXPECT_EQ(std::to_string(r.finished()), "1");
+		EXPECT_EQ(r.notation(), "2B, 2A > 236A");
+		EXPECT_EQ(std::to_string(r.hits()), "3");
+	}
+	{ // botão apertado à toa (não acertou) fica de fora
+		r.start();
+		feed('2', B, 2, 0);
+		feed('2', 0, 3, 1);
+		feed('5', C, 2, 1); // não acertou
+		feed('5', 0, 5, 1);
+		feed('2', A, 2, 1);
+		feed('2', 0, 3, 2);
+		feed('5', 0, 2, 0);
+		EXPECT_EQ(r.notation(), "2B, 2A");
+	}
+	{ // golpe de carga e botões juntos
+		r.start();
+		feed('4', 0, 40, 0);
+		feed('6', A, 2, 0);
+		feed('6', 0, 3, 1);
+		feed('5', A, 1, 1);
+		feed('5', A | C, 2, 1);
+		feed('5', 0, 3, 2);
+		feed('5', 0, 2, 0);
+		EXPECT_EQ(r.notation(), "[4]6A, AC");
+	}
+	{ // sem os dados do jogo: tudo o que foi apertado; termina 1,5 s depois do último botão
+		r.start();
+		feed('2', B, 2, -1);
+		feed('2', 0, 8, -1);
+		feed('2', A, 2, -1);
+		feed('5', 0, 60, -1);
+		EXPECT_EQ(std::to_string(r.finished()), "0");
+		feed('5', 0, 40, -1);
+		EXPECT_EQ(std::to_string(r.finished()) + " " + r.notation() + " " + std::to_string(r.hits()), "1 2B, 2A -1");
+	}
+	{ // cancelar
+		r.start();
+		feed('2', B, 2, 0);
+		r.cancel();
+		EXPECT_EQ(std::to_string(r.active()) + std::to_string(r.finished()), "00");
+	}
+}
+
 int main()
 {
 	test_shared_cases();
@@ -925,6 +995,7 @@ int main()
 	test_padshortcuts();
 	test_stats();
 	test_gamescan();
+	test_recorder();
 	std::printf("%d de %d verificações passaram\n", g_total - g_failed, g_total);
 	return g_failed == 0 ? 0 : 1;
 }

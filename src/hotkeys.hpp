@@ -31,6 +31,7 @@ enum class Action : int {
 	Calibrate,
 	ToggleFavorite,
 	ToggleRoutine,
+	RecordCombo,
 	Count
 };
 constexpr int kActionCount = static_cast<int>(Action::Count);

@@ -25,6 +25,7 @@ const ActionInfo kActions[kActionCount] = {
 	{"KeyCalibrate", "Configurar os botões", "botões", {F9, false, true, false}},
 	{"KeyToggleFavorite", "Favoritar / tirar dos favoritos", "favoritar", {F4, true, false, false}},
 	{"KeyToggleRoutine", "Rotina de treino (liga / desliga)", "rotina", {F5, true, false, false}},
+	{"KeyRecordCombo", "Gravar um combo (começa / cancela)", "gravar", {F9, true, false, false}},
 };
 
 } // namespace
