@@ -1593,7 +1593,7 @@ void draw_chips(ImDrawList *dl, const std::vector<Chip> &chips, ImVec2 origin, f
 	const float h = cs * 1.18f, line_h = cs * 1.12f, ord_font = cs * 0.42f;
 	for (const Chip &c : chips) {
 		if (c.step && c.index == 0 && !times.first_label.empty()) {
-			const float tf = cs * 0.36f;
+			const float tf = cs * 0.5f;
 			const ImVec2 m = measure_bold(times.first_label.c_str(), tf);
 			draw_bold(dl, ImVec2(origin.x + c.x + std::max(0.0f, (c.w - m.x) * 0.5f), origin.y + c.y + h + cs * 0.02f), tf, pal::gold, times.first_label);
 		}
@@ -1606,9 +1606,9 @@ void draw_chips(ImDrawList *dl, const std::vector<Chip> &chips, ImVec2 origin, f
 					if (r.count > 0) col = (t >= r.min && t <= r.max) ? pal::ok : pal::gold;
 				}
 				const std::string label = (t >= 0 ? "+" : "") + std::to_string(t);
-				const float tf = cs * 0.36f;
-				const ImVec2 m = measure(label.c_str(), tf);
-				draw_text(dl, ImVec2(origin.x + c.x + (c.w - m.x) * 0.5f, origin.y + c.y + h + cs * 0.02f), tf, col, label);
+				const float tf = cs * 0.5f;
+				const ImVec2 m = measure_bold(label.c_str(), tf);
+				draw_bold(dl, ImVec2(origin.x + c.x + (c.w - m.x) * 0.5f, origin.y + c.y + h + cs * 0.02f), tf, col, label);
 			}
 		}
 		const ImVec2 p0(origin.x + c.x, origin.y + c.y), p1(p0.x + c.w, p0.y + h);
@@ -2280,7 +2280,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 				}
 				// Com a marcação, cada bloco ganha embaixo o tempo dele (quadros desde o acerto do anterior)
 				const bool with_times = show_track && (steps.size() > 1 || g.attempt_flags != 0);
-				const ImVec2 sz = flow_chips(*chips, cs, max_body, with_times ? cs * 0.42f : 0.0f);
+				const ImVec2 sz = flow_chips(*chips, cs, max_body, with_times ? cs * 0.6f : 0.0f);
 				Row r;
 				r.w = sz.x;
 				r.h = sz.y;
