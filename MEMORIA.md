@@ -145,7 +145,7 @@ Teste da reserva (2026-12-02, build `ce1d328`): 8 de 11 e 1 de 3 no 1º combo do
 
 - v0.6.0 (2026-12-03, oficial): fase 7 (gravar um combo, Ctrl+F9). Publicada pela etiqueta `v0.6.0`. Com ela, as 7 fases do roteiro estão publicadas.
 
-Pendências (2026-12-03): **o usuário vai testar os atalhos pelo controle depois** (segurar Back + direcional/LB/RB/Y/X/B/A/L3/R3; conferir se o KOF XV usa o Back no treino; se usar, trocar o botão de segurar na aba Controle) — lembrar de pedir o resultado e o ReShade.log. Também: conferir os outros 29 códigos do elenco base e os nomes dos DLCs (pelo menu Dados da luta). Itens antigos: conferir os outros 30 códigos do elenco base; nomes dos DLCs; teste no Windows.
+Pendências (2026-12-03): **o usuário vai testar os atalhos pelo controle depois** (segurar Back + direcional/LB/RB/Y/X/B/A/L3/R3; conferir se o KOF XV usa o Back no treino; se usar, trocar o botão de segurar na aba Controle) — lembrar de pedir o resultado e o ReShade.log. Também: conferir os outros 29 códigos do elenco base e os nomes dos DLCs (pelo menu Dados da luta).
 
 ## Roteiro (combinado com o usuário em 2026-12-02)
 
