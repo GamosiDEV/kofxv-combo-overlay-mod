@@ -298,7 +298,9 @@ ComboTracker::Event ComboTracker::update(char dir, uint8_t held, double now, int
 	bool setup_only = current_ > 0;
 	for (size_t k = 0; k < current_ && k < steps_.size(); ++k) setup_only = setup_only && !step_needs_hit(steps_[k]);
 	const double stop_after = setup_only ? timing.setup_wait_ms : timing.drop_ms;
-	if (current_ > 0 && !alive && now - std::max(last_match_, last_progress_) > stop_after) {
+	// Golpe apertado esperando o acerto (o super demora a acertar): quem decide é a espera dele, não esta
+	const bool waiting_hit = hits >= 0 && pending_since_ >= 0.0;
+	if (current_ > 0 && !alive && !waiting_hit && now - std::max(last_match_, last_progress_) > stop_after) {
 		drop(current_, DropReason::Stopped);
 		ev = Event::Dropped;
 	}

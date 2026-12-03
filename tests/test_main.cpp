@@ -508,7 +508,16 @@ static void test_tracker()
 		s.hits = 2;
 		s.in('5', 0, 2);
 		EXPECT_EQ(s.events, "aaC");
-		Sim n("2A > 236236A"); // mas se não acertar em 3 s, é "não acertou"
+		Sim slow("2A > 236236A > 2141236C"); // super que acerta 1,6 s depois do botão, no meio do combo: não é "parou"
+		slow.hits = 0;
+		slow.in('2', A, 2);
+		slow.hits = 1;
+		slow.in('2', 0, 3).in('3', 0, 2).in('6', 0, 2).in('2', 0, 2).in('3', 0, 2).in('6', A, 2).in('6', 0, 96);
+		EXPECT_EQ(slow.events, "aa");
+		slow.hits = 2;
+		slow.in('5', 0, 30);
+		EXPECT_EQ(slow.events, "aa");
+				Sim n("2A > 236236A"); // mas se não acertar em 3 s, é "não acertou"
 		n.hits = 0;
 		n.in('2', A, 2);
 		n.hits = 1;
