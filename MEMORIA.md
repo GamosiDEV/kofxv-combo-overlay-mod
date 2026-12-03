@@ -139,6 +139,8 @@ Teste da reserva (2026-12-02, build `ce1d328`): 8 de 11 e 1 de 3 no 1º combo do
 
 - **v0.3.0 (2026-12-03), oficial:** publicada pela etiqueta `v0.3.0` (o GitHub Actions monta e publica). Antes, o addon compilado pelo GitHub (Visual Studio) foi instalado no jogo daqui e conferido pelo usuário: carregou como v0.3.0, sem erros, e marcou combos da Mai (MAI conferida: 10 personagens confirmados). Fase 1 concluída.
 
+- v0.4.0 (2026-12-03, oficial, etiqueta `v0.4.0` publicada pelo GitHub Actions): fases 2 a 5 + atalhos Ctrl+F4 (favoritar) e Ctrl+F5 (rotina). Zip público conferido. Ainda sem teste: atalhos pelo controle (sem controle aqui) e os atalhos Ctrl+F4/Ctrl+F5 no jogo.
+
 Pendências: conferir os outros 30 códigos do elenco base; nomes dos DLCs; teste no Windows.
 
 ## Roteiro (combinado com o usuário em 2026-12-02)
