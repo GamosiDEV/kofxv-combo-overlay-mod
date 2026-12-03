@@ -2357,8 +2357,8 @@ void on_overlay(reshade::api::effect_runtime *rt)
 				g.flash = 2;
 				g.flash_step = g.tracker.last_drop_step();
 				g.flash_reason = g.tracker.last_drop_reason();
-				// A guarda do adversário caiu no último segundo e pouco: foi defesa
-				g.flash_guard = !(game_live() && g.game.guard_known) ? 0 : (GetTickCount64() - g.opp_guard_drop <= 1500 ? 1 : -1);
+				// A guarda do adversário caiu desde o botão (até 3,5 s, por causa do super): foi defesa
+				g.flash_guard = !(game_live() && g.game.guard_known) ? 0 : (GetTickCount64() - g.opp_guard_drop <= 3500 ? 1 : -1); // o super espera até 3 s
 				g.flash_until = GetTickCount64() + 1200;
 			}
 			// No ReShade.log, para entender depois um resultado estranho

@@ -488,6 +488,33 @@ static void test_tracker()
 		EXPECT_EQ(std::to_string(s.t.times()[1]), "20");
 		EXPECT_EQ(std::to_string(s.t.good_times()[1].count), "2");
 	}
+	{ // MAX (BC) no começo e uma pausa antes do combo: não conta como "parou"
+		Sim s("BC, C");
+		s.hits = 0;
+		s.in('5', B | C, 2).in('5', 0, 150); // 2,5 s parado depois do BC
+		EXPECT_EQ(s.events, "a");
+		s.in('5', C, 2);
+		s.hits = 1;
+		s.in('5', 0, 2);
+		EXPECT_EQ(s.events, "aaC");
+	}
+	{ // super: a animação atrasa o acerto; 1,5 s depois do botão ainda não é "não acertou"
+		Sim s("2A > 236236A");
+		s.hits = 0;
+		s.in('2', A, 2);
+		s.hits = 1;
+		s.in('2', 0, 3).in('3', 0, 2).in('6', 0, 2).in('2', 0, 2).in('3', 0, 2).in('6', A, 2).in('6', 0, 90);
+		EXPECT_EQ(s.events, "aa");
+		s.hits = 2;
+		s.in('5', 0, 2);
+		EXPECT_EQ(s.events, "aaC");
+		Sim n("2A > 236236A"); // mas se não acertar em 3 s, é "não acertou"
+		n.hits = 0;
+		n.in('2', A, 2);
+		n.hits = 1;
+		n.in('2', 0, 3).in('3', 0, 2).in('6', 0, 2).in('2', 0, 2).in('3', 0, 2).in('6', A, 2).in('6', 0, 200);
+		EXPECT_EQ(n.events, "aaD");
+	}
 	{ // sem os dados do jogo: do botão anterior até o deste
 		Sim s("2B 2A");
 		s.in('2', B, 2).in('2', 0, 8).in('2', A, 2);

@@ -38,6 +38,8 @@ struct TrackerTiming {
 	int restart_gap = 18;      // apertar o 1º golpe de novo depois disto recomeça a tentativa
 	double drop_ms = 1500.0;   // sem avançar por este tempo = caiu
 	double hit_wait_ms = 1000.0; // com os hits do jogo: golpe apertado sem acertar por este tempo = não acertou
+	double hit_wait_super_ms = 3000.0; // super/climax (comando de 6 direções ou mais): a animação atrasa o acerto
+	double setup_wait_ms = 10000.0;    // depois de só preparar (BC do MAX, AB, corrida), quanto esperar o 1º golpe
 	int button_early = 4; // especial: botão apertado até isto antes de completar o comando também vale
 	int hit_early = 12;   // hit que chegou sem golpe esperando, até isto antes do botão: reserva para o golpe
 };
@@ -121,6 +123,7 @@ private:
 	size_t confirmed_ = 0;
 	int last_hits_ = -1;
 	double pending_since_ = -1.0; // quando foi apertado o 1º golpe que ainda não acertou (-1 = nenhum)
+	double pending_deadline_ = 0.0; // até quando esperar o acerto (super espera mais)
 	bool finishing_ = false;      // todos apertados, esperando o último acertar
 	DropReason last_drop_reason_ = DropReason::None;
 	std::vector<int> drops_;

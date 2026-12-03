@@ -277,7 +277,7 @@ ComboTracker::Event ComboTracker::update(char dir, uint8_t held, double now, int
 			drop(reserve_ ? current_ : confirmed_, DropReason::Broke);
 			return Event::Dropped;
 		}
-		if (pending_since_ >= 0.0 && now - pending_since_ > timing.hit_wait_ms) {
+		if (pending_since_ >= 0.0 && now > pending_deadline_) {
 			if (reserve_) { // o hit dele tinha chegado antes do botão
 				confirmed_ = current_;
 				pending_since_ = -1.0;
@@ -294,7 +294,11 @@ ComboTracker::Event ComboTracker::update(char dir, uint8_t held, double now, int
 	Event ev = Event::None;
 	// Parou de apertar. Com os hits do jogo, enquanto o combo está de pé (hits > 0) não conta o tempo.
 	const bool alive = hits > 0 && confirmed_ == current_;
-	if (current_ > 0 && !alive && now - std::max(last_match_, last_progress_) > timing.drop_ms) {
+	// Só preparou até agora (BC do MAX, AB, corrida): dá para começar o combo com calma
+	bool setup_only = current_ > 0;
+	for (size_t k = 0; k < current_ && k < steps_.size(); ++k) setup_only = setup_only && !step_needs_hit(steps_[k]);
+	const double stop_after = setup_only ? timing.setup_wait_ms : timing.drop_ms;
+	if (current_ > 0 && !alive && now - std::max(last_match_, last_progress_) > stop_after) {
 		drop(current_, DropReason::Stopped);
 		ev = Event::Dropped;
 	}
@@ -355,8 +359,12 @@ void ComboTracker::pressed_step(const Step &step, double now)
 	last_match_ = last_progress_ = now;
 	if (last_hits_ < 0) confirmed_ = current_;
 	else if (step_needs_hit(step)) {
+		// Super/climax: a animação atrasa o acerto, então espera mais (vale também se um golpe antes ainda espera)
+		const double wait = step.motion.size() >= 6 ? timing.hit_wait_super_ms : timing.hit_wait_ms;
+		if (pending_since_ >= 0.0) pending_deadline_ = std::max(pending_deadline_, now + wait);
 		if (pending_since_ < 0.0) {
 			pending_since_ = now;
+			pending_deadline_ = now + wait;
 			reserve_ = now - unclaimed_hit_ <= frames(timing.hit_early);
 			if (reserve_ && k < hit_ms_.size()) hit_ms_[k] = unclaimed_hit_;
 			unclaimed_hit_ = -1e18;
