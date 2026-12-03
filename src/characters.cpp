@@ -32,7 +32,7 @@ const Base kBase[] = {
 	{"LEO", "Leona Heidern", true}, {"RLF", "Ralf Jones", false}, {"CLK", "Clark Still", false},
 	{"TRY", "Terry Bogard", true}, {"ADY", "Andy Bogard", false}, {"JOE", "Joe Higashi", false},
 	{"RYO", "Ryo Sakazaki", false}, {"RBT", "Robert Garcia", false}, {"KNG", "King", false},
-	{"YRI", "Yuri Sakazaki", false}, {"MAI", "Mai Shiranui", false}, {"ATN", "Athena Asamiya", false},
+	{"YRI", "Yuri Sakazaki", false}, {"MAI", "Mai Shiranui", true}, {"ATN", "Athena Asamiya", false},
 	{"LUO", "Luong", false}, {"MRY", "Blue Mary", false}, {"VNS", "Vanessa", false},
 };
 

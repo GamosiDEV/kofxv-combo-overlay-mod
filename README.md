@@ -4,7 +4,7 @@ Mostra na tela, durante o treino, os combos que você escreveu num arquivo de te
 
 É um addon do [ReShade](https://reshade.me): o desenho sai pela própria imagem do jogo. Por isso funciona igual no Windows e no Linux (Proton), inclusive em tela cheia. O addon não lê nem altera a memória do jogo.
 
-> **Estado:** testado no KOF XV (versão 2.52.0) no Linux com Proton, onde o jogo roda em DirectX 11. Funcionam: o overlay, os ajustes, a configuração de botões, a marcação dos passos e os combos do guia. Ainda não foi testado no Windows. A versão 0.3.0 (visual novo, menu em abas, busca, favoritos e letra Lato) está em teste.
+> **Estado:** testado no KOF XV (versão 2.52.0) no Linux com Proton, onde o jogo roda em DirectX 11. Funcionam: o overlay, os ajustes, a configuração de botões, a marcação dos passos e os combos do guia. Também testado no Windows (versão 0.3.0).
 
 
 ## Baixar e instalar
@@ -205,7 +205,7 @@ O overlay lê três coisas da memória do jogo, sem alterar nada: o personagem d
 
 Tudo fica em Home > Add-ons > KOF Combos > aba **Dados da luta**, onde você também escolhe se é o jogador 1 ou 2.
 
-**Quem é cada personagem:** o jogo identifica os personagens por códigos (KYO, IOR...). Nove foram conferidos no jogo (Shun'ei, Meitenkun, Benimaru, Heidern, Isla, Dolores, Terry, Leona e Ash). Os outros 30 do elenco base seguem a ordem dos times do jogo, que bate com o guia, mas ainda não foram conferidos: o menu mostra "ainda não conferido" e tem o botão **Está certo** e a lista **Quem é** para corrigir. Os personagens de DLC o overlay não sabe: na primeira vez, ele pede para você escolher quem é, e lembra.
+**Quem é cada personagem:** o jogo identifica os personagens por códigos (KYO, IOR...). Dez foram conferidos no jogo (Shun'ei, Meitenkun, Benimaru, Heidern, Isla, Dolores, Terry, Leona, Ash e Mai). Os outros 29 do elenco base seguem a ordem dos times do jogo, que bate com o guia, mas ainda não foram conferidos: o menu mostra "ainda não conferido" e tem o botão **Está certo** e a lista **Quem é** para corrigir. Os personagens de DLC o overlay não sabe: na primeira vez, ele pede para você escolher quem é, e lembra.
 
 Só funciona na versão 2.52.0 do jogo. Em outra versão, a leitura se desliga sozinha e o overlay volta a conferir só os comandos.
 
@@ -249,7 +249,6 @@ As escolhas ficam salvas no `ReShade.ini`, na seção `[KOF_COMBOS]`.
 
 ## O que falta
 
-- Testar no Windows (até agora foi testado no Linux, com Proton).
 - Testar dentro do jogo os atalhos configuráveis e o modo memória (versão 0.1.0).
 - Conferir no jogo os códigos dos personagens que ainda não foram conferidos.
 - Gravar o combo pelo controle: você faz o combo no treino e ele vira notação.

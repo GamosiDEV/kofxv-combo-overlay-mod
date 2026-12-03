@@ -137,13 +137,15 @@ Teste da reserva (2026-12-02, build `ce1d328`): 8 de 11 e 1 de 3 no 1º combo do
 
 - **Teste no Windows (2026-12-03):** o usuário instalou a v0.3.0-teste no Windows pelo guia: "funcionando muito bem" e "o guia é bem bom". Fase 1 partes 1 a 3 aprovadas.
 
+- **v0.3.0 (2026-12-03), oficial:** publicada pela etiqueta `v0.3.0` (o GitHub Actions monta e publica). Antes, o addon compilado pelo GitHub (Visual Studio) foi instalado no jogo daqui e conferido pelo usuário: carregou como v0.3.0, sem erros, e marcou combos da Mai (MAI conferida: 10 personagens confirmados). Fase 1 concluída.
+
 Pendências: conferir os outros 30 códigos do elenco base; nomes dos DLCs; teste no Windows.
 
 ## Roteiro (combinado com o usuário em 2026-12-02)
 
 Prioridades do usuário: qualidade de vida para leigos ("quero muito"; hoje acha o mod "feio, ruim e difícil"); 4 e 5 "excelentes"; 6 importante mas pode esperar pela dificuldade; 3 legal, não essencial; 2 para o final; 1 por último e talvez nem entre; 7 (barra e vida) descartado, porque o mod é só para o Treino.
 
-1. **Qualidade de vida (v0.3.0).** Antes de mexer, o usuário aponta o que incomoda (prints) e aprova um esboço do visual novo.
+1. **Qualidade de vida (v0.3.0) — concluída.** Antes de mexer, o usuário aponta o que incomoda (prints) e aprova um esboço do visual novo.
    - caixa na tela mais limpa e legível;
    - menu reorganizado em abas, com linguagem simples e explicações curtas;
    - busca e favoritos entre os 5.381 combos;
