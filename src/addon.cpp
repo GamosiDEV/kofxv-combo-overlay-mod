@@ -1537,9 +1537,10 @@ std::vector<Chip> build_chips(const std::vector<kofc::Token> &tokens, const std:
 }
 
 // Posiciona os blocos em linhas de até max_w. Devolve o tamanho ocupado.
-ImVec2 flow_chips(std::vector<Chip> &chips, float cs, float max_w)
+// below = espaço embaixo de cada linha de blocos (para o tempo de cada passo)
+ImVec2 flow_chips(std::vector<Chip> &chips, float cs, float max_w, float below = 0.0f)
 {
-	const float h = cs * 1.18f, gap = cs * 0.2f, line_gap = cs * 0.22f;
+	const float h = cs * 1.18f + below, gap = cs * 0.2f, line_gap = cs * 0.22f;
 	float x = 0.0f, y = 0.0f, used = 0.0f;
 	for (Chip &c : chips) {
 		if (x > 0.0f && x + gap + c.w > max_w) {
@@ -1557,10 +1558,31 @@ ImVec2 flow_chips(std::vector<Chip> &chips, float cs, float max_w)
 
 enum : uint8_t { kChipPending = 0, kChipDone, kChipPressed, kChipCurrent, kChipFailed };
 
-void draw_chips(ImDrawList *dl, const std::vector<Chip> &chips, ImVec2 origin, float cs, const std::vector<uint8_t> &states, bool numbered)
+// Texto do tempo embaixo do bloco: "+9" (quadros). Verde dentro da faixa das vezes que saiu, dourado fora.
+struct ChipTimes {
+	const std::vector<int> *times = nullptr;
+	const std::vector<kofc::ComboTracker::TimeRange> *good = nullptr;
+};
+
+void draw_chips(ImDrawList *dl, const std::vector<Chip> &chips, ImVec2 origin, float cs, const std::vector<uint8_t> &states, bool numbered,
+	ChipTimes times = {})
 {
 	const float h = cs * 1.18f, line_h = cs * 1.12f, ord_font = cs * 0.42f;
 	for (const Chip &c : chips) {
+		if (c.step && times.times != nullptr && c.index > 0 && static_cast<size_t>(c.index) < times.times->size()) {
+			const int t = (*times.times)[static_cast<size_t>(c.index)];
+			if (t != kofc::ComboTracker::kNoTime) {
+				ImU32 col = pal::muted;
+				if (times.good != nullptr && static_cast<size_t>(c.index) < times.good->size()) {
+					const auto &r = (*times.good)[static_cast<size_t>(c.index)];
+					if (r.count > 0) col = (t >= r.min && t <= r.max) ? pal::ok : pal::gold;
+				}
+				const std::string label = (t >= 0 ? "+" : "") + std::to_string(t);
+				const float tf = cs * 0.36f;
+				const ImVec2 m = measure(label.c_str(), tf);
+				draw_text(dl, ImVec2(origin.x + c.x + (c.w - m.x) * 0.5f, origin.y + c.y + h + cs * 0.02f), tf, col, label);
+			}
+		}
 		const ImVec2 p0(origin.x + c.x, origin.y + c.y), p1(p0.x + c.w, p0.y + h);
 		if (c.step) {
 			const uint8_t st = c.index >= 0 && static_cast<size_t>(c.index) < states.size() ? states[static_cast<size_t>(c.index)] : kChipPending;
@@ -1755,6 +1777,34 @@ void add_guide_rows(std::vector<Row> &rows, const kofc::LibraryCombo &entry, con
 		used += out[i].gap + out[i].h;
 		rows.push_back(std::move(out[i]));
 	}
+}
+
+// ---------------------------------------------------------------- tempo dos links
+
+std::string frames_words(int n)
+{
+	const int a = n < 0 ? -n : n;
+	return std::to_string(a) + (a == 1 ? " quadro" : " quadros");
+}
+
+std::string range_words(const kofc::ComboTracker::TimeRange &r)
+{
+	if (r.min == r.max) return frames_words(r.min);
+	return std::to_string(r.min) + " a " + std::to_string(r.max) + " quadros";
+}
+
+// "Desta vez: 15 quadros depois do acerto do golpe anterior. Quando saiu: 9 a 11 quadros."
+std::string timing_line(size_t k)
+{
+	const auto &t = g.tracker.times();
+	const auto &from_hit = g.tracker.times_from_hit();
+	const auto &good = g.tracker.good_times();
+	std::string out;
+	if (k < t.size() && t[k] != kofc::ComboTracker::kNoTime)
+		out = "Desta vez: " + frames_words(t[k]) + (t[k] < 0 ? " antes " : " depois ") +
+			(from_hit[k] ? "do acerto do golpe anterior." : "do bot\xC3\xA3o anterior.");
+	if (k < good.size() && good[k].count > 0) out += (out.empty() ? "" : "  ") + std::string("Quando saiu: ") + range_words(good[k]) + ".";
+	return out;
 }
 
 // ---------------------------------------------------------------- dados da luta
@@ -2015,6 +2065,11 @@ void on_overlay(reshade::api::effect_runtime *rt)
 						(why == R::NoHit ? "não acertou" : why == R::Broke ? "hits voltaram a 0" : why == R::Restarted ? "recomeçou" : "parou") + ")";
 				line += " | hits " + (hits < 0 ? std::string("desconhecidos") : std::to_string(hits)) + " | " +
 					std::to_string(g.tracker.completions()) + " de " + std::to_string(g.tracker.attempts());
+				std::string tl;
+				for (size_t k = 1; k < g.tracker.times().size(); ++k)
+					if (g.tracker.times()[k] != kofc::ComboTracker::kNoTime)
+						tl += " " + std::to_string(k + 1) + ":" + std::to_string(g.tracker.times()[k]) + (g.tracker.times_from_hit()[k] ? "" : "b");
+				if (!tl.empty()) line += " | tempos (quadros; b = desde o botão)" + tl;
 				reshade::log::message(reshade::log::level::info, line.c_str());
 			}
 		}
@@ -2156,12 +2211,19 @@ void on_overlay(reshade::api::effect_runtime *rt)
 						(*states)[k] = v;
 					}
 				}
-				const ImVec2 sz = flow_chips(*chips, cs, max_body);
+				// Com a marcação, cada bloco ganha embaixo o tempo dele (quadros desde o acerto do anterior)
+				const bool with_times = show_track && steps.size() > 1;
+				const ImVec2 sz = flow_chips(*chips, cs, max_body, with_times ? cs * 0.42f : 0.0f);
 				Row r;
 				r.w = sz.x;
 				r.h = sz.y;
 				r.gap = gap * 0.6f;
-				r.draw = [chips, states, cs](ImDrawList *dl, float x, float y, float) { draw_chips(dl, *chips, ImVec2(x, y), cs, *states, true); };
+				ChipTimes ct;
+				if (with_times) {
+					ct.times = &g.tracker.times();
+					ct.good = &g.tracker.good_times();
+				}
+				r.draw = [chips, states, cs, ct](ImDrawList *dl, float x, float y, float) { draw_chips(dl, *chips, ImVec2(x, y), cs, *states, true, ct); };
 				rows.push_back(std::move(r));
 			} else {
 				// Sem golpes reconhecidos (só texto): desenha a notação como antes
@@ -2264,6 +2326,11 @@ void on_overlay(reshade::api::effect_runtime *rt)
 				}
 			}
 
+			// Onde caiu: o tempo desse passo comparado com as vezes que saiu
+			if (tracking && result_shown && g.flash == 2 && g.flash_step >= 1) {
+				const std::string line = timing_line(static_cast<size_t>(g.flash_step));
+				if (!line.empty()) rows.push_back(text_row(line, body_font * 0.92f, pal::gold_text, max_body, gap * 0.3f));
+			}
 			if (!g.compact && !g.show_details && !co->note.empty()) rows.push_back(text_row(co->note, body_font * 0.9f, pal::muted, max_body, gap * 0.6f));
 			if (g.show_details) add_guide_rows(guide_rows, *entry, resolved, s, std::min(max_body, std::max(W * 0.42f, s * 14.0f)), H * 0.8f);
 		} else {
@@ -3189,6 +3256,16 @@ bool tab_training()
 			if (!where.empty()) ImGui::Text("   Onde mais caiu: %s", where.c_str());
 			ImGui::SameLine(0.0f, -1.0f);
 			if (ImGui::SmallButton("Zerar contagem")) g.tracker.reset_counts();
+			std::string good;
+			const auto &gt = g.tracker.good_times();
+			for (size_t k = 1; k < gt.size(); ++k)
+				if (gt[k].count > 0)
+					good += (good.empty() ? "" : ";  ") + ("passo " + std::to_string(k + 1) + ": " + range_words(gt[k]) + " (" + std::to_string(gt[k].count) + "x)");
+			if (!good.empty()) {
+				ImGui::TextWrapped("   Tempos quando saiu: %s", good.c_str());
+				help("Quadros entre o acerto do golpe anterior e o botão deste passo (60 quadros = 1 segundo), nas vezes que o combo saiu inteiro. "
+					"Embaixo de cada bloco da caixa aparece o tempo da tentativa atual: verde se está nessa faixa, dourado se está fora.");
+			}
 		}
 	}
 

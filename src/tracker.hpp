@@ -70,6 +70,18 @@ public:
 	int completions() const { return completions_; }
 	int last_drop_step() const { return last_drop_step_; }
 	const std::vector<int> &drops() const { return drops_; } // quedas por passo
+
+	// Tempo de cada passo, em quadros: do acerto do golpe anterior até o botão deste; sem esse acerto
+	// conhecido, do botão anterior até o deste. kNoTime = não medido. É o da tentativa atual (ou da última)
+	// e fica até a próxima começar.
+	static constexpr int kNoTime = -100000;
+	const std::vector<int> &times() const { return times_; }
+	const std::vector<bool> &times_from_hit() const { return from_hit_; }
+	// Faixa dos tempos de cada passo nas tentativas que saíram inteiras
+	struct TimeRange {
+		int min = 0, max = 0, count = 0;
+	};
+	const std::vector<TimeRange> &good_times() const { return good_; }
 	TrackerTiming timing;
 
 private:
@@ -87,6 +99,7 @@ private:
 	void drop(size_t at, DropReason why);
 	Event finish();
 	void pressed_step(const Step &step, double now);
+	void clear_times();
 
 	std::vector<Step> steps_;
 	size_t current_ = 0;
@@ -106,6 +119,10 @@ private:
 	bool finishing_ = false;      // todos apertados, esperando o último acertar
 	DropReason last_drop_reason_ = DropReason::None;
 	std::vector<int> drops_;
+	std::vector<double> press_ms_, hit_ms_; // quando cada passo foi apertado / acertou (-1 = ainda não)
+	std::vector<int> times_;
+	std::vector<bool> from_hit_;
+	std::vector<TimeRange> good_;
 };
 
 } // namespace kofc

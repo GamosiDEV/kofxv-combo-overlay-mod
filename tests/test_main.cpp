@@ -452,6 +452,42 @@ static void test_tracker()
 		s.in('2', B, 2);
 		EXPECT_EQ(conf(s), "1/1");
 	}
+	{ // tempo dos links: do acerto do golpe anterior até o botão seguinte, e a faixa das vezes que saiu
+		Sim s("2B 2A");
+		s.hits = 0;
+		s.in('2', B, 2).in('2', 0, 3); // botão no quadro 0
+		s.hits = 1;
+		s.in('2', 0, 9);  // acertou no quadro 5
+		s.in('2', A, 2);  // botão no quadro 14: 9 quadros depois do acerto
+		s.hits = 2;
+		s.in('5', 0, 1);
+		EXPECT_EQ(s.events, "aaC");
+		EXPECT_EQ(std::to_string(s.t.times()[1]) + "/" + std::to_string(s.t.times_from_hit()[1]), "9/1");
+		EXPECT_EQ(std::to_string(s.t.times()[0]), std::to_string(ComboTracker::kNoTime));
+		const auto r1 = s.t.good_times()[1];
+		EXPECT_EQ(std::to_string(r1.min) + "-" + std::to_string(r1.max) + "x" + std::to_string(r1.count), "9-9x1");
+		// segunda vez, mais devagar: 11 quadros
+		s.in('5', 0, 10);
+		s.in('2', B, 2).in('2', 0, 3);
+		s.hits = 3;
+		s.in('2', 0, 11).in('2', A, 2);
+		s.hits = 4;
+		s.in('5', 0, 1);
+		const auto r2 = s.t.good_times()[1];
+		EXPECT_EQ(std::to_string(r2.min) + "-" + std::to_string(r2.max) + "x" + std::to_string(r2.count), "9-11x2");
+		// uma que caiu não entra na faixa, mas o tempo dela fica para mostrar
+		s.in('5', 0, 10);
+		s.in('2', B, 2).in('2', 0, 3);
+		s.hits = 5;
+		s.in('2', 0, 20).in('2', A, 2).in('5', 0, 70);
+		EXPECT_EQ(std::to_string(s.t.times()[1]), "20");
+		EXPECT_EQ(std::to_string(s.t.good_times()[1].count), "2");
+	}
+	{ // sem os dados do jogo: do botão anterior até o deste
+		Sim s("2B 2A");
+		s.in('2', B, 2).in('2', 0, 8).in('2', A, 2);
+		EXPECT_EQ(std::to_string(s.t.times()[1]) + "/" + std::to_string(s.t.times_from_hit()[1]), "10/0");
+	}
 	{ // o hit do golpe anterior chega no meio da meia-lua do especial: o especial ainda vale
 		Sim s("2A > 214A");
 		s.hits = 0;

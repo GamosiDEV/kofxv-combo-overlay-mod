@@ -209,6 +209,12 @@ Tudo fica em Home > Add-ons > KOF Combos > aba **Dados da luta**, onde você tam
 
 Só funciona na versão 2.52.0 do jogo. Em outra versão, a leitura se desliga sozinha e o overlay volta a conferir só os comandos.
 
+## Tempo dos links
+
+Embaixo de cada bloco aparece quantos **quadros** (60 = 1 segundo) você levou do acerto do golpe anterior até apertar o botão deste. Sem os dados da luta, o tempo é contado a partir do botão anterior. O mod guarda os tempos das tentativas que saíram inteiras: o número fica **verde** quando está dentro dessa faixa e **dourado** quando está fora. Quando o combo cai, a caixa compara, por exemplo: "Desta vez: 15 quadros depois do acerto do golpe anterior. Quando saiu: 9 a 11 quadros." A aba Treino do menu lista os tempos de cada passo.
+
+O KOF XV não publica a janela de cada link, então o mod não diz "cedo" ou "tarde": ele só compara com as suas próprias tentativas certas.
+
 ## Modo memória
 
 Para decorar o combo em vez de ficar lendo a tela. Ligue com **Shift+F5** ou no menu.

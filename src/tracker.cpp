@@ -2,6 +2,7 @@
 #include "inputs.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 
 namespace kofc {
@@ -188,9 +189,19 @@ void ComboTracker::reset_counts()
 	last_drop_step_ = -1;
 	last_drop_reason_ = DropReason::None;
 	drops_.assign(steps_.size(), 0);
+	good_.assign(steps_.size(), TimeRange{});
+	clear_times();
 	current_ = confirmed_ = 0;
 	pending_since_ = -1.0;
 	finishing_ = reserve_ = false;
+}
+
+void ComboTracker::clear_times()
+{
+	press_ms_.assign(steps_.size(), -1.0);
+	hit_ms_.assign(steps_.size(), -1.0);
+	times_.assign(steps_.size(), kNoTime);
+	from_hit_.assign(steps_.size(), false);
 }
 
 void ComboTracker::drop(size_t at, DropReason why)
@@ -206,6 +217,14 @@ void ComboTracker::drop(size_t at, DropReason why)
 
 ComboTracker::Event ComboTracker::finish()
 {
+	// Guarda os tempos desta tentativa, que saiu inteira
+	for (size_t k = 1; k < times_.size() && k < good_.size(); ++k) {
+		if (times_[k] == kNoTime) continue;
+		TimeRange &r = good_[k];
+		r.min = r.count == 0 ? times_[k] : std::min(r.min, times_[k]);
+		r.max = r.count == 0 ? times_[k] : std::max(r.max, times_[k]);
+		r.count++;
+	}
 	completions_++;
 	current_ = confirmed_ = 0;
 	pending_since_ = -1.0;
@@ -246,6 +265,8 @@ ComboTracker::Event ComboTracker::update(char dir, uint8_t held, double now, int
 		if (before >= 0 && hits > before) {
 			// Sem golpe esperando: pode ser um golpe que o jogo soltou e eu ainda não reconheci.
 			if (confirmed_ == current_ && !finishing_) unclaimed_hit_ = now;
+			for (size_t i = confirmed_; i < current_ && i < hit_ms_.size(); ++i)
+				if (hit_ms_[i] < 0.0) hit_ms_[i] = now;
 			confirmed_ = current_;
 			pending_since_ = -1.0;
 			reserve_ = false; // acertou de verdade
@@ -316,6 +337,20 @@ ComboTracker::Event ComboTracker::update(char dir, uint8_t held, double now, int
 
 void ComboTracker::pressed_step(const Step &step, double now)
 {
+	// Tempo deste passo: do acerto do anterior (ou do botão dele) até agora
+	const size_t k = current_;
+	if (k == 0) clear_times();
+	if (k < press_ms_.size()) {
+		press_ms_[k] = now;
+		if (k > 0) {
+			const bool from_hit = hit_ms_[k - 1] >= 0.0;
+			const double base = from_hit ? hit_ms_[k - 1] : press_ms_[k - 1];
+			if (base >= 0.0) {
+				times_[k] = static_cast<int>(std::lround((now - base) * 60.0 / 1000.0));
+				from_hit_[k] = from_hit;
+			}
+		}
+	}
 	current_++;
 	last_match_ = last_progress_ = now;
 	if (last_hits_ < 0) confirmed_ = current_;
@@ -323,6 +358,7 @@ void ComboTracker::pressed_step(const Step &step, double now)
 		if (pending_since_ < 0.0) {
 			pending_since_ = now;
 			reserve_ = now - unclaimed_hit_ <= frames(timing.hit_early);
+			if (reserve_ && k < hit_ms_.size()) hit_ms_[k] = unclaimed_hit_;
 			unclaimed_hit_ = -1e18;
 		}
 	} else if (pending_since_ < 0.0) {
