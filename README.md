@@ -310,7 +310,7 @@ As escolhas ficam salvas no `ReShade.ini`, na seção `[KOF_COMBOS]`.
 
 ## Licença e créditos
 
-- Código sob a [licença MIT](LICENSE).
+- Código sob a [licença MIT](LICENSE); os arquivos de terceiros estão em [AVISOS.md](AVISOS.md).
 - Combos do guia: projeto [kof-xv-guia](https://github.com/GamosiDEV/kof-xv-guia), que reúne dados da KOF15 @ Wiki e da Dream Cancel Wiki.
 - Fonte [Lato](http://www.latofonts.com), de Łukasz Dziedzic, sob a SIL Open Font License ([assets/fontes/OFL-Lato.txt](assets/fontes/OFL-Lato.txt)).
 - O [ReShade](https://reshade.me), de crosire, é baixado à parte no site oficial.
