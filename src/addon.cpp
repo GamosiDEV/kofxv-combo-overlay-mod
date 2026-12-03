@@ -797,6 +797,20 @@ void step_variation(int which)
 std::string key_name(uint32_t vk)
 {
 	if (vk >= 0x70 && vk <= 0x87) return "F" + std::to_string(vk - 0x70 + 1);
+	// Teclas do bloco de edição: o Wine devolve o nome do teclado numérico ("KP_Home")
+	switch (vk) {
+	case VK_HOME: return "Home";
+	case VK_END: return "End";
+	case VK_INSERT: return "Insert";
+	case VK_DELETE: return "Delete";
+	case VK_PRIOR: return "Page Up";
+	case VK_NEXT: return "Page Down";
+	case VK_UP: return "Seta para cima";
+	case VK_DOWN: return "Seta para baixo";
+	case VK_LEFT: return "Seta para a esquerda";
+	case VK_RIGHT: return "Seta para a direita";
+	default: break;
+	}
 	UINT scan = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC_EX);
 	LONG lparam = static_cast<LONG>((scan & 0xFF) << 16);
 	if ((scan & 0xFF00) == 0xE000) lparam |= 1 << 24;
