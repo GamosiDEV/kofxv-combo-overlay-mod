@@ -143,6 +143,8 @@ Teste da reserva (2026-12-02, build `ce1d328`): 8 de 11 e 1 de 3 no 1º combo do
 
 - v0.5.0 (2026-12-03, oficial): fase 6 (pontos achados pelo formato do código, sem trava de versão; 3 personagens a mais). Publicada pela etiqueta `v0.5.0`.
 
+- v0.6.0 (2026-12-03, oficial): fase 7 (gravar um combo, Ctrl+F9). Publicada pela etiqueta `v0.6.0`. Com ela, as 7 fases do roteiro estão publicadas.
+
 Pendências: conferir os outros 30 códigos do elenco base; nomes dos DLCs; teste no Windows.
 
 ## Roteiro (combinado com o usuário em 2026-12-02)

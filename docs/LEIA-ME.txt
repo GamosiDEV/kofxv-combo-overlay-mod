@@ -1,4 +1,4 @@
-KOF Combos v0.5.0 - overlay de combos para o The King of Fighters XV
+KOF Combos v0.6.0 - overlay de combos para o The King of Fighters XV
 =====================================================================
 
 O guia completo, passo a passo, está em "COMO INSTALAR.html"
