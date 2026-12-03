@@ -11,7 +11,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Parte portátil: notação e arquivo de combos.
-add_library(kofc_core STATIC src/notation.cpp src/combofile.cpp src/inputs.cpp src/tracker.cpp src/library.cpp src/hotkeys.cpp src/characters.cpp src/inifile.cpp src/padshortcuts.cpp src/stats.cpp)
+add_library(kofc_core STATIC src/notation.cpp src/combofile.cpp src/inputs.cpp src/tracker.cpp src/library.cpp src/hotkeys.cpp src/characters.cpp src/inifile.cpp src/padshortcuts.cpp src/stats.cpp src/gamescan.cpp)
 target_include_directories(kofc_core PUBLIC src)
 if(MSVC)
 	target_compile_options(kofc_core PUBLIC /utf-8 /W4)
@@ -24,6 +24,9 @@ add_executable(kofc_tests tests/test_main.cpp)
 target_link_libraries(kofc_tests PRIVATE kofc_core)
 target_compile_definitions(kofc_tests PRIVATE KOFC_CASES_FILE="${CMAKE_SOURCE_DIR}/tests/notation_cases.tsv"
 	KOFC_GUIDE_FILE="${CMAKE_SOURCE_DIR}/combos/kof-guia.txt")
+if(MSVC)
+	target_compile_definitions(kofc_tests PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
 add_test(NAME kofc_tests COMMAND kofc_tests)
 
 # Addon do ReShade (só para Windows; roda no Linux pelo Proton).

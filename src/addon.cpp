@@ -1939,6 +1939,12 @@ void update_game()
 	}
 	kofc_game::start_watch();
 	g.game = kofc_game::read();
+	// Uma vez: o resultado da varredura no ReShade.log
+	static bool scan_logged = false;
+	if (!scan_logged && !kofc_game::scan_status().empty()) {
+		scan_logged = true;
+		reshade::log::message(g.game.supported ? reshade::log::level::info : reshade::log::level::warning, kofc_game::scan_status().c_str());
+	}
 	// Pesquisa (GameDiagnostics=1): sinais da tela e guarda, quadro a quadro, só quando mudam
 	if (g.game_diag && g.game.in_battle) {
 		static uint32_t last_flags[2] = {0, 0}; // sinais vistos pela vigia rápida
@@ -3239,7 +3245,9 @@ bool draw_game_settings()
 		return changed;
 	}
 	if (!g.game.supported) {
-		ImGui::TextColored(warn, "Esta versão do jogo não é a que foi conferida (2.52.0). A leitura fica desligada para não mostrar nada errado.");
+		const std::string st = kofc_game::scan_status();
+		if (st.empty()) ImGui::TextDisabled("Procurando os pontos da luta no jogo...");
+		else ImGui::TextColored(warn, "%s A marcação continua conferindo os comandos.", st.c_str());
 		return changed;
 	}
 	if (!g.game.in_battle) ImGui::TextDisabled("Fora da luta. Entre no modo Treino para ver os dados.");

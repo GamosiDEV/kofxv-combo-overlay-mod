@@ -8,6 +8,9 @@
 #include "inifile.hpp"
 #include "padshortcuts.hpp"
 #include "stats.hpp"
+#include "gamescan.hpp"
+#include <chrono>
+#include <cstdlib>
 #include "notation.hpp"
 
 #include <cstdio>
@@ -834,6 +837,76 @@ static void test_stats()
 	EXPECT_EQ(many.find("K")->days.begin()->first, "2026-01-11");
 }
 
+// Fase 6: achar os pontos pelo formato do código
+static void test_gamescan()
+{
+	using namespace kofc;
+	// Trechos de bytes copiados das funções do KOF XV 2.52.0 (rodam em qualquer máquina)
+	RegionImage img;
+	auto put = [&](uint64_t va, std::vector<uint8_t> bytes) { img.regions.push_back({va, std::move(bytes), true, false}); };
+	put(0x1410ac430, {0x0F, 0xBF, 0x81, 0x4A, 0x07, 0x00, 0x00, 0xC3});
+	put(0x1410ac950, {0x48, 0x8B, 0x81, 0x10, 0x04, 0x00, 0x00, 0x48, 0x85, 0xC0, 0x75, 0x01, 0xC3, 0x8B, 0x40, 0x28, 0xC3, 0xCC, 0xCC, 0xCC});
+	put(0x140e65cd0, {0x48, 0x8B, 0x81, 0x90, 0x00, 0x00, 0x00, 0xC3});
+	put(0x1410adde0, {0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0x01, 0xFF, 0x90, 0x20, 0x0C, 0x00, 0x00, 0x48, 0x85, 0xC0, 0x75, 0x05, 0x48, 0x83, 0xC4,
+		0x28, 0xC3, 0x48, 0x05, 0xAC, 0x07, 0x00, 0x00, 0x48, 0x83, 0xC4, 0x28, 0xC3, 0xCC, 0xCC});
+	uint32_t a = 0, b = 0;
+	bool r = decode_guard(img, 0x1410ac430, a);
+	EXPECT_EQ(std::to_string(r) + "/" + std::to_string(a), "1/1866"); // 0x74a
+	r = decode_guard_max(img, 0x1410ac950, a, b);
+	EXPECT_EQ(std::to_string(r) + "/" + std::to_string(a) + "/" + std::to_string(b), "1/1040/40");
+	r = decode_field_getter(img, 0x140e65cd0, a);
+	EXPECT_EQ(std::to_string(r) + "/" + std::to_string(a), "1/144");
+	r = decode_combo_vfn(img, 0x1410adde0, a, b);
+	EXPECT_EQ(std::to_string(r) + "/" + std::to_string(a) + "/" + std::to_string(b), "1/3104/1964");
+	EXPECT_EQ(std::to_string(decode_guard(img, 0x140e65cd0, a)), "0"); // formato errado: recusa
+
+	// O executável de verdade, se estiver nesta máquina
+	const char *env = std::getenv("KOFC_GAME_EXE");
+	const char *home = std::getenv("HOME");
+	const std::string exe = env != nullptr ? env : std::string(home != nullptr ? home : "") +
+		"/snap/steam/common/.local/share/Steam/steamapps/common/THE KING OF FIGHTERS XV/KOFXV/Binaries/Win64/KOFXV-Win64-Shipping.exe";
+	RegionImage game;
+	uint64_t base = 0;
+	if (!RegionImage::from_file(exe, game, base)) {
+		std::printf("  (executável do KOF XV não encontrado: pulei o teste com o jogo de verdade)\n");
+		return;
+	}
+	const auto t0 = std::chrono::steady_clock::now();
+	const GameOffsets o = scan_game(game);
+	const long ms = static_cast<long>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count());
+	std::printf("  varredura do executável: %ld ms%s%s\n", ms, o.ok ? "" : ", falhou em ", o.error.c_str());
+	char buf[512];
+	std::snprintf(buf, sizeof(buf), "%d %llx %x %x %u %u %x %x %x %x %x %llx %x", o.ok ? 1 : 0, static_cast<unsigned long long>(o.manager_va - base),
+		o.info_base, o.flags_off, o.counter_bit, o.punish_bit, o.chara_slots, o.combo_vt, o.guard_vt, o.guard_max_vt, o.internal_id,
+		static_cast<unsigned long long>(o.convert_va - base), o.pos_x);
+	// Os mesmos valores achados à mão na pesquisa (research/NOTAS.md)
+	EXPECT_EQ(std::string(buf), "1 51997d0 6b4e0 4 0 8 18 13c0 1150 1168 148 fe3960 a0");
+	// Funções virtuais do personagem (tabela virtual em base + 0x3dd7170)
+	const uint64_t vt = base + 0x3dd7170;
+	uint64_t f1 = 0, f2 = 0, f3 = 0, f4 = 0;
+	game.get(vt + o.combo_vt, f1);
+	game.get(vt + o.guard_vt, f2);
+	game.get(vt + o.guard_max_vt, f3);
+	uint32_t inner = 0, count = 0, obj = 0, g1 = 0, gobj = 0, goff = 0;
+	r = decode_combo_vfn(game, f1, inner, count);
+	EXPECT_EQ(std::to_string(r) + " " + std::to_string(inner) + " " + std::to_string(count), "1 3104 1964");
+	game.get(vt + inner, f4);
+	r = decode_field_getter(game, f4, obj);
+	EXPECT_EQ(std::to_string(r) + " " + std::to_string(obj), "1 144");
+	r = decode_guard(game, f2, g1);
+	EXPECT_EQ(std::to_string(r) + " " + std::to_string(g1), "1 1866");
+	r = decode_guard_max(game, f3, gobj, goff);
+	EXPECT_EQ(std::to_string(r) + " " + std::to_string(gobj) + " " + std::to_string(goff), "1 1040 40");
+	// Conversão de personagem: os conferidos no jogo e os casos do fim da função (0x116, 0x11a, 0x320, 0x3e7)
+	std::string conv;
+	for (int internal : {39, 61, 6, 9, 0x116, 0x11a, 0x320, 0x3e7, 5000, -5})
+		conv += std::to_string(convert_character(game, o.convert_va, internal)) + " ";
+	EXPECT_EQ(conv, "2 5 28 25 56 65 58 42 0 0 ");
+	int mapped = 0;
+	for (int internal = -1; internal <= 0x400; ++internal) mapped += convert_character(game, o.convert_va, internal) > 0;
+	std::printf("  números internos com personagem: %d\n", mapped);
+}
+
 int main()
 {
 	test_shared_cases();
@@ -851,6 +924,7 @@ int main()
 	test_inifile();
 	test_padshortcuts();
 	test_stats();
+	test_gamescan();
 	std::printf("%d de %d verificações passaram\n", g_total - g_failed, g_total);
 	return g_failed == 0 ? 0 : 1;
 }

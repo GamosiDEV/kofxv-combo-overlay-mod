@@ -94,3 +94,13 @@ Mesmo método (pares nome → `exec` da tabela de `UBattleHudValueGetter`, em 0x
 ### Teste com a vigia rápida (2026-12-03)
 
 **Confirmado no jogo, com prints:** os bits ligam por pouco tempo e a vigia rápida pega. Às 13:44:43 e 13:44:54 o bit 8 (punição) ligou no bloco do **P1**, junto com 1 hit do P1, e os prints mostram "PUNISH" do lado do P1. Às 13:45:19, 13:45:24 e 13:45:28 o bit 0 (`IsCounterDamaged`) ligou no **P1**, com 1 hit, e o print mostra "COUNTER" do lado do P1. Pouco antes das punições, o bit 7 (reversal) ligou no P2, o boneco. Portanto, **os sinais ficam no lado de quem acertou** (apesar do nome "CounterDamaged"). Abrir, recarregar e fechar o jogo com a thread funcionou sem erro.
+
+## Fase 6: achar os pontos pelo formato do código (2026-12-03)
+
+`src/gamescan.*` refaz sozinho, ao abrir o jogo, o caminho desta pesquisa:
+1. Acha as funções da tela da luta pelo nome (texto "IsCounterDamaged\0" etc. → ponteiro para o texto numa tabela de funções nativas → a função `exec` ao lado). A implementação é o alvo de `call` que aparece uma vez só na `exec` (os outros são o leitor de parâmetros; o `GetCombo` lê 4 parâmetros, por isso a janela de 0x300 bytes).
+2. Desmonta formas fixas: `mov rax,[rip+X]; ret` (gerente), `movzx eax,dl; add rax,imm; lea rax,[rcx+rax*8]; ret` (bloco do jogador = imm×8), bits dos sinais (`movzx/and al,1`, `shr`), `mov rax,[rcx+rax*8+d]` (personagens), `call/jmp [reg+imm32]` (virtuais de hits e guarda), `mov ecx,[rcx+id]; jmp conversão`, `movss xmm0,[rax+X]` (posição).
+3. As virtuais do personagem são desmontadas do objeto em tempo real (`mov rax,[rcx+0x90]`, `add rax,0x7ac`, `movsx eax,word [rcx+0x74a]`, `[[rcx+0x410]+0x28]`).
+4. A conversão de número interno para `ECharacterID` é feita **executando** a função do jogo num interpretador mínimo (cmp/jcc/inc/movsxd/lea/movzx/mov/add/jmp reg/mov al/ret). Isso corrigiu três personagens que a tabela copiada à mão deixava de fora: 0x11a → D21_BOSS (65), 0x320 → D14 (58), 0x3e7 → CMM (42). São 67 números internos com personagem.
+
+Contra o executável 2.52.0, a varredura (19–34 ms sobre as seções de dados) acha exatamente os valores da pesquisa manual (teste `test_gamescan`, que roda quando o executável está na máquina). A trava por `TimeDateStamp` saiu: se algum ponto não for achado, a leitura se desliga e o ReShade.log diz qual.
