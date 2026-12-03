@@ -21,6 +21,8 @@ enum class PadAction {
 	ToggleMemory,   // X / Quadrado
 	NextOption,     // B / Bola
 	ToggleVisible,  // A / Cruz
+	ToggleFavorite, // L3
+	ToggleRoutine,  // R3
 };
 
 // Botões do XInput (bits de wButtons), como entradas físicas (kPadBase + bit)

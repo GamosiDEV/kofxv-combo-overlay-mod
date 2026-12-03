@@ -887,6 +887,9 @@ void update_key_capture(reshade::api::effect_runtime *rt)
 	}
 }
 
+void toggle_favorite(); // mais abaixo (precisam dos favoritos e da rotina)
+void toggle_routine();
+
 void handle_keys(reshade::api::effect_runtime *rt)
 {
 	using A = kofc::Action;
@@ -906,6 +909,8 @@ void handle_keys(reshade::api::effect_runtime *rt)
 	if (hotkey_pressed(rt, A::ToggleDetails)) { g.show_details = !g.show_details; changed = true; }
 	if (hotkey_pressed(rt, A::ToggleHistory)) { g.show_history = !g.show_history; changed = true; }
 	if (hotkey_pressed(rt, A::Calibrate)) { start_calibration({0, 1, 2, 3}); changed = true; }
+	if (hotkey_pressed(rt, A::ToggleFavorite)) toggle_favorite();
+	if (hotkey_pressed(rt, A::ToggleRoutine)) toggle_routine();
 	if (changed) save_config();
 }
 
@@ -925,6 +930,8 @@ void apply_pad_action(kofc::PadAction a)
 	case P::ToggleMemory: g.memory = !g.memory; break;
 	case P::NextOption: step_variation(0); break;
 	case P::ToggleVisible: g.visible = !g.visible; break;
+	case P::ToggleFavorite: toggle_favorite(); break;
+	case P::ToggleRoutine: toggle_routine(); break;
 	default: break;
 	}
 	save_config();
@@ -934,7 +941,7 @@ void apply_pad_action(kofc::PadAction a)
 std::string pad_hint()
 {
 	return "Segure " + input_name(g.pad_keys.hold) + " e aperte: direcional para os lados = combo, para cima/baixo = barras, LB/RB = personagem, "
-		"Y = como executar, X = mem\xC3\xB3ria, B = op\xC3\xA7\xC3\xA3o de in\xC3\xAD" "cio, A = esconder a caixa.";
+		"Y = como executar, X = mem\xC3\xB3ria, B = op\xC3\xA7\xC3\xA3o de in\xC3\xAD" "cio, A = esconder a caixa, L3 = favoritar, R3 = rotina de treino.";
 }
 
 // ---------------------------------------------------------------- desenho
@@ -2040,6 +2047,8 @@ std::vector<Row> first_use_rows(float s, float max_w)
 		head = "Pronto! Fa\xC3\xA7" "a o combo no modo Treino";
 		lines.push_back("Cada golpe vira um bloco: fica verde quando acerta e vermelho onde o combo cai.");
 		lines.push_back(key_label(A::ToggleVisible) + " esconde a caixa.   " + key_label(A::ToggleMemory) + " liga o modo mem\xC3\xB3ria.");
+		lines.push_back("Para treinar v\xC3\xA1rios combos em sequ\xC3\xAAncia: favorite cada um com " + key_label(A::ToggleFavorite) + " e ligue a rotina com " +
+			key_label(A::ToggleRoutine) + ". Ela troca de combo depois de " + std::to_string(g.routine_need) + " acertos seguidos.");
 		lines.push_back("Para mudar a caixa de lugar, abra o menu (" + menu + ") e arraste a caixa com o mouse.");
 	}
 	{
@@ -2058,7 +2067,47 @@ std::vector<Row> first_use_rows(float s, float max_w)
 	return rows;
 }
 
-// ---------------------------------------------------------------- rotina de treino
+// ---------------------------------------------------------------- favoritos e rotina de treino
+
+void notice(const std::string &text)
+{
+	g.routine_msg = text;
+	g.routine_msg_until = GetTickCount64() + 5000;
+}
+
+// Favorita ou tira dos favoritos o combo da tela (continua nele)
+void toggle_favorite()
+{
+	const kofc::LibraryCharacter *ch = current_character();
+	const kofc::Combo *co = current_combo();
+	if (ch == nullptr || co == nullptr) return;
+	const std::string name = co->name, notation = co->notation, character = ch->name;
+	const bool fav = is_favorite(character, *co);
+	std::string keep_cat = current_category_label();
+	if (fav) g.favorites.erase(favorite_key(character, *co));
+	else g.favorites.insert(favorite_key(character, *co));
+	if (keep_cat == kFavorites && fav) keep_cat.clear(); // saiu dos favoritos: volta para "Todos"
+	select_by_names(character, keep_cat, name, notation, 0);
+	notice(fav ? "Tirado dos favoritos." : "Favoritado! Os favoritos ficam na categoria \"Favoritos\" e s\xC3\xA3o os combos da rotina de treino.");
+	save_config();
+}
+
+bool enter_favorites();
+
+void toggle_routine()
+{
+	g.routine = !g.routine;
+	g.streak = 0;
+	if (g.routine) {
+		if (enter_favorites())
+			notice("Rotina ligada: " + std::to_string(g.routine_need) + " acertos seguidos e ela passa para o pr\xC3\xB3ximo favorito.");
+		else
+			notice("Rotina ligada, mas este personagem n\xC3\xA3o tem favoritos: favorite combos com " + key_label(kofc::Action::ToggleFavorite) + ".");
+	} else {
+		notice("Rotina desligada.");
+	}
+	save_config();
+}
 
 // Vai para os favoritos do personagem (se ainda não estiver neles). Devolve false se ele não tem favoritos.
 bool enter_favorites()
@@ -2293,6 +2342,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 			std::string tags;
 			if (g.memory) tags = "Memória";
 			if (g.routine) tags += std::string(tags.empty() ? "" : "   ") + "Rotina " + std::to_string(g.streak) + "/" + std::to_string(g.routine_need);
+			if (ch != nullptr && co != nullptr && is_favorite(ch->name, *co)) tags = "Favorito" + std::string(tags.empty() ? "" : "   ") + tags;
 			const ImVec2 wm = measure_bold(who.c_str(), hdr), sm = measure(side.c_str(), hdr), tm = measure(tags.c_str(), hdr);
 			Row r;
 			r.w = wm.x + hdr * 0.7f + sm.x + hdr * 1.2f + s + (tags.empty() ? 0.0f : tm.x + hdr) + guide.w;
@@ -2659,10 +2709,11 @@ void on_overlay(reshade::api::effect_runtime *rt)
 			{pair_label(A::PrevCombo, A::NextCombo), "combo"}, {pair_label(A::PrevCategory, A::NextCategory), "barras"},
 			{pair_label(A::PrevCharacter, A::NextCharacter), "personagem"}}), tiny, kMuted, max_body, 0.0f));
 		rows.push_back(text_row(join({{key_label(A::NextOption), "opção de início"}, {key_label(A::ToggleDetails), "como executar"},
+			{key_label(A::ToggleFavorite), "favoritar"}, {key_label(A::ToggleRoutine), "rotina"},
 			{key_label(A::Mirror), "lado"}, {key_label(A::ToggleHistory), "comandos"}, {key_label(A::Calibrate), "botões"},
 			{kofc::hotkey_label(g.reshade_menu_key, key_name(g.reshade_menu_key.vk)), "menu"}}), tiny, kMuted, max_body, gap * 0.2f));
 		if (g.pad_keys.enabled && xpad.index >= 0)
-			rows.push_back(text_row("Controle: segure " + input_name(g.pad_keys.hold) + " + direcional (lados = combo, cima/baixo = barras), LB/RB = personagem, Y = como executar",
+			rows.push_back(text_row("Controle: segure " + input_name(g.pad_keys.hold) + " + direcional (lados = combo, cima/baixo = barras), LB/RB = personagem, Y = como executar, L3 = favoritar, R3 = rotina",
 				tiny, kMuted, max_body, gap * 0.2f));
 	}
 	g.card_valid = false;
@@ -3373,16 +3424,9 @@ bool tab_combos()
 	if (co != nullptr && ch != nullptr) {
 		// Favorito: vira a categoria "Favoritos" deste personagem
 		const bool fav = is_favorite(ch->name, *co);
-		if (ImGui::Button(fav ? "Tirar dos favoritos" : "Favoritar este combo", ImVec2(0, 0))) {
-			const std::string name = co->name, notation = co->notation, character = ch->name;
-			std::string keep_cat = current_category_label();
-			if (fav) g.favorites.erase(favorite_key(character, *co));
-			else g.favorites.insert(favorite_key(character, *co));
-			if (keep_cat == kFavorites && fav) keep_cat.clear(); // saiu dos favoritos: volta para "Todos"
-			select_by_names(character, keep_cat, name, notation, 0);
-			changed = true;
-		}
-		help("Os favoritos ficam juntos na categoria \"Favoritos\" de cada personagem, a primeira da lista de barras.");
+		if (ImGui::Button((std::string(fav ? "Tirar dos favoritos" : "Favoritar este combo") + " (" + key_label(kofc::Action::ToggleFavorite) + ")###fav").c_str(), ImVec2(0, 0)))
+			toggle_favorite();
+		help("Os favoritos ficam juntos na categoria \"Favoritos\" de cada personagem, a primeira da lista de barras. São os combos da rotina de treino (aba Treino).");
 
 		// Opções das partes variáveis (início do combo etc.)
 		std::vector<int> &sel = variation_selection(co);

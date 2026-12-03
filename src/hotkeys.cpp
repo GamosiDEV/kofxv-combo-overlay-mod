@@ -23,6 +23,8 @@ const ActionInfo kActions[kActionCount] = {
 	{"KeyMirror", "Trocar de lado (P1 / P2)", "lado", {F8, false, false, false}},
 	{"KeyToggleHistory", "Histórico de comandos", "comandos", {F9, false, false, false}},
 	{"KeyCalibrate", "Configurar os botões", "botões", {F9, false, true, false}},
+	{"KeyToggleFavorite", "Favoritar / tirar dos favoritos", "favoritar", {F4, true, false, false}},
+	{"KeyToggleRoutine", "Rotina de treino (liga / desliga)", "rotina", {F5, true, false, false}},
 };
 
 } // namespace

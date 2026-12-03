@@ -776,6 +776,8 @@ static void test_padshortcuts()
 	EXPECT_EQ(name(p.update({kPadBack, kPadRight})), name(PadAction::NextCombo)); // apertou de novo
 	EXPECT_EQ(name(p.update({kPadBack, kPadY})), name(PadAction::ToggleDetails));
 	EXPECT_EQ(name(p.update({kPadBack, kPadY, kPadLB})), name(PadAction::PrevCharacter));
+	EXPECT_EQ(name(p.update({kPadBack, kPadL3})), name(PadAction::ToggleFavorite));
+	EXPECT_EQ(name(p.update({kPadBack, kPadR3})), name(PadAction::ToggleRoutine));
 	// direita já segura antes do Back: não dispara ao apertar o Back
 	p.update({});
 	p.update({kPadRight});

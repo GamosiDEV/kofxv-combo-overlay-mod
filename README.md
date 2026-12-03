@@ -223,7 +223,7 @@ O KOF XV não publica a janela de cada link, então o mod não diz "cedo" ou "ta
 
 O mod guarda no `kof-estatisticas.txt` (na pasta do jogo), para cada combo e cada opção de início: tentativas, acertos, em que passo mais cai, a faixa de tempo de cada passo nas vezes que saiu e um resumo dos últimos 60 dias. Os tempos voltam na sessão seguinte, então o verde/dourado embaixo dos blocos já começa com a sua referência. A aba **Treino** mostra os números do combo da tela, com o botão de zerar; na caixa, ao lado de "Completos", aparece o total de todas as sessões. Apagar o arquivo zera tudo.
 
-**Rotina de treino:** favorite os combos (aba Combos) e ligue "Rotina de treino com os favoritos" na aba Treino. O mod passa pelos favoritos do personagem um de cada vez e troca para o próximo depois de N acertos seguidos (5, por padrão; de 1 a 20). O cabeçalho da caixa mostra "Rotina 3/5".
+**Rotina de treino:** favorite os combos com **Ctrl+F4** (ou na aba Combos) e ligue a rotina com **Ctrl+F5** (ou na aba Treino). O mod passa pelos favoritos do personagem um de cada vez e troca para o próximo depois de N acertos seguidos (5, por padrão; de 1 a 20). O cabeçalho da caixa mostra "Rotina 3/5".
 
 ## Modo memória
 
@@ -248,9 +248,11 @@ No menu dá para escolher se ela some depois de 1, 2 ou 3 golpes. O modo memóri
 | F8 | trocar de lado à mão (desliga o lado automático) |
 | F9 | mostrar / esconder o histórico de comandos |
 | Shift + F9 | configurar os botões (A, B, C, D) |
+| Ctrl + F4 | favoritar / tirar dos favoritos o combo da tela |
+| Ctrl + F5 | rotina de treino com os favoritos (liga / desliga) |
 | Home | menu do ReShade: na aba Add-ons ficam tamanho, posição, transparência e a lista de combos |
 
-**Pelo controle:** segure o **Back** (Share/Select) e aperte: direcional para os lados = combo, para cima/baixo = barras, LB/RB = personagem, Y = como executar, X = modo memória, B = opção de início, A = mostrar/esconder a caixa. O jogo também recebe esses botões (o personagem pode andar ou golpear), e a marcação dos passos não conta enquanto o Back está seguro. O botão de segurar pode ser trocado na aba Controle do menu.
+**Pelo controle:** segure o **Back** (Share/Select) e aperte: direcional para os lados = combo, para cima/baixo = barras, LB/RB = personagem, Y = como executar, X = modo memória, B = opção de início, A = mostrar/esconder a caixa, L3 = favoritar, R3 = rotina de treino. O jogo também recebe esses botões (o personagem pode andar ou golpear), e a marcação dos passos não conta enquanto o Back está seguro. O botão de segurar pode ser trocado na aba Controle do menu.
 
 **Todos os atalhos podem ser trocados** em Home > Add-ons > KOF Combos > **Atalhos**: clique em Trocar e aperte a tecla nova (com Ctrl, Shift ou Alt, se quiser). O menu avisa se dois atalhos ficarem iguais, ou se um deles for a tecla do menu ou da captura de tela do ReShade, e tem um botão para voltar aos padrões. Os atalhos atuais também aparecem no rodapé da caixa (dá para esconder no menu). A caixa fica presa pelo canto de cima à esquerda e cresce para a direita e para baixo, então dá para deixá-la no lado esquerdo da tela. Para mudar a caixa de lugar, abra o menu do mod e arraste a caixa com o mouse.
 

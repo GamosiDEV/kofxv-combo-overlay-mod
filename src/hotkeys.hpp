@@ -29,6 +29,8 @@ enum class Action : int {
 	Mirror,
 	ToggleHistory,
 	Calibrate,
+	ToggleFavorite,
+	ToggleRoutine,
 	Count
 };
 constexpr int kActionCount = static_cast<int>(Action::Count);

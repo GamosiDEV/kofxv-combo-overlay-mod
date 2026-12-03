@@ -17,6 +17,8 @@ PadAction pad_action_for(uint32_t input)
 	case kPadX: return PadAction::ToggleMemory;
 	case kPadB: return PadAction::NextOption;
 	case kPadA: return PadAction::ToggleVisible;
+	case kPadL3: return PadAction::ToggleFavorite;
+	case kPadR3: return PadAction::ToggleRoutine;
 	default: return PadAction::None;
 	}
 }
