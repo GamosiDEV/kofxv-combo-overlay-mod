@@ -199,7 +199,7 @@ O usuário pediu: (1) confirmar cancelamentos, (3) listar combos do guia com tex
 
 - **Combos do guia com texto solto (feito):** `tools/relatorio-guia.mjs` (usa o leitor JS do editor) gera `docs/guia-texto-solto.md`: 91 combos, agrupados por personagem, com os textos que mais aparecem ("=", "*", "Full Corner Series", "dmg"...). A correção é no projeto kof-xv-guia; depois regenerar o kof-guia.txt.
 
-- **Pré-lançamento v0.3.0-teste apagado (2026-12-03)**, com a etiqueta, a pedido do usuário. Desde a v0.6.0, ainda não publicados: cancelamentos, correções da marcação (super/climax, MAX, "parou"), aviso de atalho do jogo, relatório do guia.
+- **Pré-lançamento v0.3.0-teste apagado (2026-12-03)**, com a etiqueta, a pedido do usuário. Esses itens (cancelamentos, correções da marcação, aviso de atalho do jogo) saíram na **v0.7.0** (2026-12-03, etiqueta `v0.7.0`).
 
 ## Lembretes
 

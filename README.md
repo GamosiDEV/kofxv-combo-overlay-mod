@@ -217,7 +217,9 @@ O mod acha esses pontos sozinho ao abrir o jogo, pelo formato do código (testad
 
 ## Defesa, contra-ataque e punição
 
-Com os dados da luta, quando um golpe do combo não acerta, a caixa diz se ele **foi defendido** (a guarda do adversário caiu) ou se **não encostou**. Quando o combo começa com **contra-ataque** ou **punição** (os mesmos avisos "COUNTER" e "PUNISH" do jogo), isso aparece embaixo do primeiro bloco e no resultado. Nos combos que começam com contra-ataque (como os "Counterhit" do guia), se o primeiro golpe não foi contra-ataque e o combo cai, a caixa avisa.
+Com os dados da luta, quando um golpe do combo não acerta, a caixa diz se ele **foi defendido** (a guarda do adversário caiu) ou se **não encostou**. Quando o combo começa com **contra-ataque** ou **punição** (os mesmos avisos "COUNTER" e "PUNISH" do jogo), isso aparece embaixo do primeiro bloco e no resultado. Nos combos que começam com contra-ataque (como os "Counterhit" do guia), se o primeiro golpe não foi contra-ataque e o combo cai, a caixa avisa. Os cancelamentos que o jogo registra (**super cancel**, **advanced cancel** e **climax cancel**) aparecem embaixo do golpe que cancelou e no resultado.
+
+**Botão de atalho do jogo** (uma tecla que faz C+D, por exemplo): ensine ao mod na aba Controle > Atalhos. Quando um golpe de dois botões nem é visto, a caixa lembra disso.
 
 ## Tempo dos links
 
