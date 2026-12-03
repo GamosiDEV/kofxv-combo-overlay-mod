@@ -31,6 +31,7 @@
 #include "gamestate.hpp"
 #include "characters.hpp"
 #include "inifile.hpp"
+#include "padshortcuts.hpp"
 
 extern "C" __declspec(dllexport) const char *NAME = "KOF Combos";
 extern "C" __declspec(dllexport) const char *DESCRIPTION =
@@ -118,6 +119,11 @@ struct State {
 	bool nav_used = false;          // trocou personagem, barras ou combo pelos atalhos
 	ULONGLONG first_use_until = 0;  // o passo 3 some sozinho
 	int first_use_attempts = 0;     // tentativas quando o passo 2 começou
+
+	// Atalhos pelo controle: segurar um botão (Back/Share) e apertar outro
+	kofc::PadShortcuts pad_keys;
+	bool capturing_pad_hold = false; // menu: esperando o novo botão de segurar
+	std::vector<uint32_t> pad_prev;  // para achar o botão recém-apertado na troca
 
 	// Favoritos ("Personagem:Nome do combo") e busca no menu
 	std::set<std::string> favorites;
@@ -301,6 +307,8 @@ void save_config()
 	reshade::set_config_value(nullptr, kSection, "Compact", g.compact);
 	reshade::set_config_value(nullptr, kSection, "FontAutoSet", g.font_auto_done);
 	reshade::set_config_value(nullptr, kSection, "FirstUseDone", g.first_use_done);
+	reshade::set_config_value(nullptr, kSection, "PadShortcuts", g.pad_keys.enabled);
+	reshade::set_config_value(nullptr, kSection, "PadHold", static_cast<int>(g.pad_keys.hold));
 	std::string favs;
 	for (const std::string &f : g.favorites) favs += (favs.empty() ? "" : "|") + f;
 	reshade::set_config_value(nullptr, kSection, "Favorites", favs.c_str());
@@ -386,6 +394,10 @@ void load_config()
 	if (read_text("ComboName", text)) g.wanted_combo_name = text;
 	if (read_text("Buttons", text)) g.mapping = kofc::ButtonMapping::from_string(text);
 	reshade::get_config_value(nullptr, kSection, "FirstUseDone", g.first_use_done);
+	reshade::get_config_value(nullptr, kSection, "PadShortcuts", g.pad_keys.enabled);
+	int pad_hold = static_cast<int>(g.pad_keys.hold);
+	reshade::get_config_value(nullptr, kSection, "PadHold", pad_hold);
+	if (kofc::is_pad_input(static_cast<uint32_t>(pad_hold))) g.pad_keys.hold = static_cast<uint32_t>(pad_hold);
 	if (!g.first_use_done) {
 		if (g.mapping.entries.empty()) g.first_use = 1; // instalação nova: mostra os primeiros passos
 		else g.first_use_done = true;                   // quem já usava o mod não precisa
@@ -854,6 +866,34 @@ void handle_keys(reshade::api::effect_runtime *rt)
 	if (hotkey_pressed(rt, A::ToggleHistory)) { g.show_history = !g.show_history; changed = true; }
 	if (hotkey_pressed(rt, A::Calibrate)) { start_calibration({0, 1, 2, 3}); changed = true; }
 	if (changed) save_config();
+}
+
+// Atalho pelo controle: o mesmo que a tecla correspondente
+void apply_pad_action(kofc::PadAction a)
+{
+	using P = kofc::PadAction;
+	if (a == P::None) return;
+	switch (a) {
+	case P::PrevCombo: step_combo(-1); g.nav_used = true; break;
+	case P::NextCombo: step_combo(+1); g.nav_used = true; break;
+	case P::PrevCategory: step_category(-1); g.nav_used = true; break;
+	case P::NextCategory: step_category(+1); g.nav_used = true; break;
+	case P::PrevCharacter: step_character(-1); g.nav_used = true; break;
+	case P::NextCharacter: step_character(+1); g.nav_used = true; break;
+	case P::ToggleDetails: g.show_details = !g.show_details; break;
+	case P::ToggleMemory: g.memory = !g.memory; break;
+	case P::NextOption: step_variation(0); break;
+	case P::ToggleVisible: g.visible = !g.visible; break;
+	default: break;
+	}
+	save_config();
+}
+
+// Explicação dos atalhos pelo controle, para o rodapé e o menu
+std::string pad_hint()
+{
+	return "Segure " + input_name(g.pad_keys.hold) + " e aperte: direcional para os lados = combo, para cima/baixo = barras, LB/RB = personagem, "
+		"Y = como executar, X = mem\xC3\xB3ria, B = op\xC3\xA7\xC3\xA3o de in\xC3\xAD" "cio, A = esconder a caixa.";
 }
 
 // ---------------------------------------------------------------- desenho
@@ -1830,6 +1870,8 @@ std::vector<Row> first_use_rows(float s, float max_w)
 			lines.push_back("Personagem: " + pair_label(A::PrevCharacter, A::NextCharacter) + ".");
 		lines.push_back("Barras: " + pair_label(A::PrevCategory, A::NextCategory) + ".   Combo: " + pair_label(A::PrevCombo, A::NextCombo) +
 			".   Como executar: " + key_label(A::ToggleDetails) + ".");
+		if (g.pad_keys.enabled && xpad.index >= 0)
+			lines.push_back("No controle: segure " + input_name(g.pad_keys.hold) + " e use o direcional (para os lados = combo, para cima/baixo = barras).");
 		lines.push_back("Tamb\xC3\xA9m d\xC3\xA1 para procurar o combo pelo nome no menu: " + menu + " > Add-ons > KOF Combos.");
 	} else {
 		head = "Pronto! Fa\xC3\xA7" "a o combo no modo Treino";
@@ -1924,14 +1966,28 @@ void on_overlay(reshade::api::effect_runtime *rt)
 	}
 
 	RawInput raw;
-	if (focused && (g.show_history || cal.active || checking || tracking)) {
+	if (focused && (g.show_history || cal.active || checking || tracking || g.pad_keys.enabled || g.capturing_pad_hold)) {
 		raw = read_raw(rt, cal.active);
 		update_calibration(rt, raw);
+		// Menu: trocar o botão de segurar (o primeiro botão do controle que for apertado, menos o direcional)
+		if (g.capturing_pad_hold) {
+			for (uint32_t id : raw.pressed)
+				if (kofc::is_pad_input(id) && id > kofc::kPadRight && std::find(g.pad_prev.begin(), g.pad_prev.end(), id) == g.pad_prev.end()) {
+					g.pad_keys.hold = id;
+					g.capturing_pad_hold = false;
+					save_config();
+					break;
+				}
+		} else if (!cal.active) {
+			apply_pad_action(g.pad_keys.update(raw.pressed));
+		}
+		g.pad_prev = raw.pressed;
 		const char dir = kofc::numpad_from_axes(raw.x, raw.y);
 		const uint8_t buttons = g.mapping.buttons_for(raw.pressed);
 		const double t = now_ms();
 		g.history.push(dir, buttons, t);
-		if (tracking) {
+		// Segurando o botão de atalho, os botões são atalhos, não golpes: a marcação não conta
+		if (tracking && !g.pad_keys.holding()) {
 			// O combo é escrito com o personagem virado para a direita: do lado P2, frente é a esquerda da tela.
 			const char relative = g.mirrored ? kofc::mirror_digits(std::string(1, dir))[0] : dir;
 			// Com os dados do jogo, o passo só fica verde quando o golpe acerta.
@@ -2326,6 +2382,9 @@ void on_overlay(reshade::api::effect_runtime *rt)
 		rows.push_back(text_row(join({{key_label(A::NextOption), "opção de início"}, {key_label(A::ToggleDetails), "como executar"},
 			{key_label(A::Mirror), "lado"}, {key_label(A::ToggleHistory), "comandos"}, {key_label(A::Calibrate), "botões"},
 			{kofc::hotkey_label(g.reshade_menu_key, key_name(g.reshade_menu_key.vk)), "menu"}}), tiny, kMuted, max_body, gap * 0.2f));
+		if (g.pad_keys.enabled && xpad.index >= 0)
+			rows.push_back(text_row("Controle: segure " + input_name(g.pad_keys.hold) + " + direcional (lados = combo, cima/baixo = barras), LB/RB = personagem, Y = como executar",
+				tiny, kMuted, max_body, gap * 0.2f));
 	}
 	g.card_valid = false;
 	std::vector<Card> cards(4);
@@ -3273,6 +3332,27 @@ void on_settings(reshade::api::effect_runtime *rt)
 			ImGui::PushID("controls");
 			draw_controls_settings(rt);
 			ImGui::PopID();
+
+			// Atalhos pelo controle
+			ImGui::Separator();
+			ImGui::TextUnformatted("Atalhos pelo controle");
+			changed |= ImGui::Checkbox("Trocar de combo e o resto sem largar o controle###padkeys", &g.pad_keys.enabled);
+			if (g.pad_keys.enabled) {
+				ImGui::TextWrapped("%s", pad_hint().c_str());
+				ImGui::Text("Bot\xC3\xA3o de segurar: %s", input_name(g.pad_keys.hold).c_str());
+				ImGui::SameLine(0.0f, -1.0f);
+				if (g.capturing_pad_hold) {
+					ImGui::TextColored(kMenuGold, "aperte o bot\xC3\xA3o no controle...");
+					ImGui::SameLine(0.0f, -1.0f);
+					if (ImGui::SmallButton("Cancelar")) g.capturing_pad_hold = false;
+				} else if (ImGui::SmallButton("Trocar###padhold")) {
+					g.capturing_pad_hold = true;
+				}
+				if (g.mapping.buttons_for({g.pad_keys.hold}) != 0)
+					ImGui::TextColored(kMenuWarn, "Esse bot\xC3\xA3o tamb\xC3\xA9m est\xC3\xA1 configurado como bot\xC3\xA3o do jogo (acima). Escolha outro para segurar.");
+				ImGui::TextDisabled("O jogo tamb\xC3\xA9m recebe esses bot\xC3\xB5" "es: enquanto voc\xC3\xAA segura o bot\xC3\xA3o de atalho, o personagem pode andar ou golpear,");
+				ImGui::TextDisabled("e a marca\xC3\xA7\xC3\xA3o dos passos n\xC3\xA3o conta. Se o jogo usar esse bot\xC3\xA3o para alguma coisa, troque por outro (L3 ou R3, por exemplo).");
+			}
 			ImGui::EndTabItem();
 		}
 		if (ImGui::BeginTabItem("Dados da luta", nullptr, 0)) {

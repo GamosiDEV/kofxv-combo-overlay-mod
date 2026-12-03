@@ -234,6 +234,8 @@ No menu dá para escolher se ela some depois de 1, 2 ou 3 golpes. O modo memóri
 | Shift + F9 | configurar os botões (A, B, C, D) |
 | Home | menu do ReShade: na aba Add-ons ficam tamanho, posição, transparência e a lista de combos |
 
+**Pelo controle:** segure o **Back** (Share/Select) e aperte: direcional para os lados = combo, para cima/baixo = barras, LB/RB = personagem, Y = como executar, X = modo memória, B = opção de início, A = mostrar/esconder a caixa. O jogo também recebe esses botões (o personagem pode andar ou golpear), e a marcação dos passos não conta enquanto o Back está seguro. O botão de segurar pode ser trocado na aba Controle do menu.
+
 **Todos os atalhos podem ser trocados** em Home > Add-ons > KOF Combos > **Atalhos**: clique em Trocar e aperte a tecla nova (com Ctrl, Shift ou Alt, se quiser). O menu avisa se dois atalhos ficarem iguais, ou se um deles for a tecla do menu ou da captura de tela do ReShade, e tem um botão para voltar aos padrões. Os atalhos atuais também aparecem no rodapé da caixa (dá para esconder no menu). A caixa fica presa pelo canto de cima à esquerda e cresce para a direita e para baixo, então dá para deixá-la no lado esquerdo da tela. Para mudar a caixa de lugar, abra o menu do mod e arraste a caixa com o mouse.
 
 **Menu do mod** (Home > Add-ons > KOF Combos), em abas: **Combos** (busca em todos os personagens, favoritos, opção de início, como executar), **Treino** (mostrar a caixa, marcação, modo memória, caixa compacta, histórico), **Controle** (botões), **Dados da luta**, **Meus combos** (editor), **Aparência** (tamanho, fundo, letra) e **Atalhos**.

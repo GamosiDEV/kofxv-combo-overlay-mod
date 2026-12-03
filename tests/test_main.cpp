@@ -6,6 +6,7 @@
 #include "hotkeys.hpp"
 #include "characters.hpp"
 #include "inifile.hpp"
+#include "padshortcuts.hpp"
 #include "notation.hpp"
 
 #include <cstdio>
@@ -722,6 +723,39 @@ static void test_inifile()
 	EXPECT_EQ(ini_set_if_empty("[STYLE]\r\nFont=\r\n", "STYLE", "Font", "a,b.ttf"), "[STYLE]\r\nFont=a,,b.ttf\r\n");
 }
 
+// Atalhos pelo controle (segurar Back + outro botão)
+static void test_padshortcuts()
+{
+	using namespace kofc;
+	PadShortcuts p;
+	auto name = [](PadAction a) { return std::to_string(static_cast<int>(a)); };
+	EXPECT_EQ(name(p.update({kPadRight})), name(PadAction::None)); // sem segurar: nada
+	EXPECT_EQ(std::to_string(p.holding()), "0");
+	EXPECT_EQ(name(p.update({kPadBack})), name(PadAction::None)); // só o de segurar: nada
+	EXPECT_EQ(std::to_string(p.holding()), "1");
+	EXPECT_EQ(name(p.update({kPadBack, kPadRight})), name(PadAction::NextCombo));
+	EXPECT_EQ(name(p.update({kPadBack, kPadRight})), name(PadAction::None)); // segurando: não repete
+	EXPECT_EQ(name(p.update({kPadBack})), name(PadAction::None));
+	EXPECT_EQ(name(p.update({kPadBack, kPadRight})), name(PadAction::NextCombo)); // apertou de novo
+	EXPECT_EQ(name(p.update({kPadBack, kPadY})), name(PadAction::ToggleDetails));
+	EXPECT_EQ(name(p.update({kPadBack, kPadY, kPadLB})), name(PadAction::PrevCharacter));
+	// direita já segura antes do Back: não dispara ao apertar o Back
+	p.update({});
+	p.update({kPadRight});
+	EXPECT_EQ(name(p.update({kPadRight, kPadBack})), name(PadAction::None));
+	// outro botão de segurar (LB): ele mesmo não vira ação
+	PadShortcuts q;
+	q.hold = kPadLB;
+	EXPECT_EQ(name(q.update({kPadLB})), name(PadAction::None));
+	EXPECT_EQ(name(q.update({kPadLB, kPadA})), name(PadAction::ToggleVisible));
+	// desligado
+	PadShortcuts off;
+	off.enabled = false;
+	off.update({kPadBack});
+	EXPECT_EQ(name(off.update({kPadBack, kPadRight})), name(PadAction::None));
+	EXPECT_EQ(std::to_string(off.holding()), "0");
+}
+
 int main()
 {
 	test_shared_cases();
@@ -737,6 +771,7 @@ int main()
 	test_hotkeys();
 	test_characters();
 	test_inifile();
+	test_padshortcuts();
 	std::printf("%d de %d verificações passaram\n", g_total - g_failed, g_total);
 	return g_failed == 0 ? 0 : 1;
 }
