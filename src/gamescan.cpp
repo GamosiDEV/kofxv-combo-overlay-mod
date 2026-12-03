@@ -361,6 +361,21 @@ GameOffsets scan_game(const Image &img)
 	}
 	if (!found) return fail("IsPunish");
 
+	// Cancelamentos: o mesmo formato; se algum não for achado, só ele fica de fora
+	auto flag_bit = [&](const char *name, uint32_t &bit) {
+		for (uint64_t impl : impl_candidates(img, name)) {
+			const std::vector<uint64_t> c = call_targets(img, impl, 0x40);
+			uint32_t off = 0, b = 32;
+			if (c.size() >= 3 && decode_flag(img, c[2], off, b) && off == o.flags_off) {
+				bit = b;
+				return;
+			}
+		}
+	};
+	flag_bit("IsSuperCancel", o.super_cancel_bit);
+	flag_bit("IsAdvancedCancel", o.advanced_cancel_bit);
+	flag_bit("IsClimaxCancel", o.climax_cancel_bit);
+
 	// Hits: GetCombo = [gerente, bloco, acessor]; o acessor chama o personagem e a virtual dos hits
 	found = false;
 	for (uint64_t impl : impl_candidates(img, "GetCombo")) {

@@ -45,6 +45,7 @@ enum Flag : uint32_t {
 	kReversal = 1u << 7,
 	kPunish = 1u << 8,
 };
+constexpr uint32_t kAnyCancel = kSuperCancel | kAdvancedCancel | kClimaxCancel;
 
 Snapshot read();
 

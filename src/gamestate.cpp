@@ -145,9 +145,12 @@ uintptr_t chara_ptr(uintptr_t manager, int i)
 	return read_as(manager + g_off.chara_slots + 8u * static_cast<uintptr_t>(i), p) ? p : 0;
 }
 
+// Sinais do jogo -> os bits deste módulo (os bits do jogo vêm da varredura)
 uint32_t normalize(uint32_t raw)
 {
-	return ((raw >> g_off.counter_bit) & 1u ? kCounter : 0u) | ((raw >> g_off.punish_bit) & 1u ? kPunish : 0u);
+	auto bit = [raw](uint32_t b, uint32_t flag) { return b < 32 && ((raw >> b) & 1u) ? flag : 0u; };
+	return bit(g_off.counter_bit, kCounter) | bit(g_off.punish_bit, kPunish) | bit(g_off.super_cancel_bit, kSuperCancel) |
+		bit(g_off.advanced_cancel_bit, kAdvancedCancel) | bit(g_off.climax_cancel_bit, kClimaxCancel);
 }
 
 // ---------------------------------------------------------------- vigia rápida (e varredura, no começo)

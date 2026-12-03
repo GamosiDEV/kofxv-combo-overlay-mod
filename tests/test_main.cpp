@@ -882,6 +882,7 @@ static void test_gamescan()
 		static_cast<unsigned long long>(o.convert_va - base), o.pos_x);
 	// Os mesmos valores achados à mão na pesquisa (research/NOTAS.md)
 	EXPECT_EQ(std::string(buf), "1 51997d0 6b4e0 4 0 8 18 13c0 1150 1168 148 fe3960 a0");
+	EXPECT_EQ(std::to_string(o.super_cancel_bit) + " " + std::to_string(o.advanced_cancel_bit) + " " + std::to_string(o.climax_cancel_bit), "4 5 6");
 	// Funções virtuais do personagem (tabela virtual em base + 0x3dd7170)
 	const uint64_t vt = base + 0x3dd7170;
 	uint64_t f1 = 0, f2 = 0, f3 = 0, f4 = 0;

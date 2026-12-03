@@ -48,6 +48,8 @@ struct GameOffsets {
 	uint32_t info_base = 0;    // gerente + info_base + 8*lado: bloco do jogador (byte 0 = número)
 	uint32_t flags_off = 0;    // sinais no bloco do jogador
 	uint32_t counter_bit = 0, punish_bit = 0;
+	// Cancelamentos (opcionais: 32 = não achado, a leitura deles fica desligada)
+	uint32_t super_cancel_bit = 32, advanced_cancel_bit = 32, climax_cancel_bit = 32;
 	uint32_t chara_slots = 0;  // personagem[n] = *(gerente + chara_slots + 8*n)
 	uint32_t combo_vt = 0;     // função virtual dos hits
 	uint32_t guard_vt = 0, guard_max_vt = 0;

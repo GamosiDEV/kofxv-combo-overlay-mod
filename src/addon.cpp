@@ -184,7 +184,8 @@ struct State {
 	int flash_step = -1;
 	kofc::ComboTracker::DropReason flash_reason = kofc::ComboTracker::DropReason::None;
 	int flash_guard = 0; // na queda: 1 = o adversário defendeu, -1 = não encostou, 0 = sem os dados da guarda
-	uint32_t attempt_flags = 0; // contra-ataque / punição desta tentativa (sinais do jogo, lado de quem acertou)
+	uint32_t attempt_flags = 0; // contra-ataque / punição / cancelamentos desta tentativa (sinais do jogo, lado de quem acertou)
+	std::vector<uint32_t> step_flags; // cancelamentos por passo da tentativa (no golpe apertado por último)
 	ULONGLONG flash_until = 0;
 };
 
@@ -1621,7 +1622,17 @@ struct ChipTimes {
 	const std::vector<int> *times = nullptr;
 	const std::vector<kofc::ComboTracker::TimeRange> *good = nullptr;
 	std::string first_label; // embaixo do 1º bloco: "Contra-ataque" / "Punição"
+	const std::vector<uint32_t> *step_flags = nullptr; // cancelamentos por passo
 };
+
+std::string cancel_label(uint32_t f)
+{
+	std::string out;
+	if (f & kofc_game::kSuperCancel) out = "Super cancel";
+	if (f & kofc_game::kAdvancedCancel) out += std::string(out.empty() ? "" : " + ") + "Advanced cancel";
+	if (f & kofc_game::kClimaxCancel) out += std::string(out.empty() ? "" : " + ") + "Climax cancel";
+	return out;
+}
 
 void draw_chips(ImDrawList *dl, const std::vector<Chip> &chips, ImVec2 origin, float cs, const std::vector<uint8_t> &states, bool numbered,
 	ChipTimes times = {})
@@ -1633,7 +1644,29 @@ void draw_chips(ImDrawList *dl, const std::vector<Chip> &chips, ImVec2 origin, f
 			const ImVec2 m = measure_bold(times.first_label.c_str(), tf);
 			draw_bold(dl, ImVec2(origin.x + c.x + std::max(0.0f, (c.w - m.x) * 0.5f), origin.y + c.y + h + cs * 0.02f), tf, pal::gold, times.first_label);
 		}
-		if (c.step && times.times != nullptr && c.index > 0 && static_cast<size_t>(c.index) < times.times->size()) {
+		// Cancelamento que o jogo registrou neste golpe (dourado), com o tempo antes, se houver
+		std::string cancel;
+		if (c.step && times.step_flags != nullptr && c.index >= 0 && static_cast<size_t>(c.index) < times.step_flags->size())
+			cancel = cancel_label((*times.step_flags)[static_cast<size_t>(c.index)]);
+		if (!cancel.empty() && c.index > 0) {
+			const float tf = cs * 0.5f;
+			std::string tl;
+			ImU32 tcol = pal::muted;
+			if (times.times != nullptr && static_cast<size_t>(c.index) < times.times->size()) {
+				const int t = (*times.times)[static_cast<size_t>(c.index)];
+				if (t != kofc::ComboTracker::kNoTime) {
+					tl = (t >= 0 ? "+" : "") + std::to_string(t) + "  ";
+					if (times.good != nullptr && static_cast<size_t>(c.index) < times.good->size()) {
+						const auto &r = (*times.good)[static_cast<size_t>(c.index)];
+						if (r.count > 0) tcol = (t >= r.min && t <= r.max) ? pal::ok : pal::gold;
+					}
+				}
+			}
+			const ImVec2 m1 = measure_bold(tl.c_str(), tf), m2 = measure_bold(cancel.c_str(), tf);
+			const float x0 = origin.x + c.x + (c.w - m1.x - m2.x) * 0.5f, y0 = origin.y + c.y + h + cs * 0.02f;
+			if (!tl.empty()) draw_bold(dl, ImVec2(x0, y0), tf, tcol, tl);
+			draw_bold(dl, ImVec2(x0 + m1.x, y0), tf, pal::gold, cancel);
+		} else if (c.step && times.times != nullptr && c.index > 0 && static_cast<size_t>(c.index) < times.times->size()) {
 			const int t = (*times.times)[static_cast<size_t>(c.index)];
 			if (t != kofc::ComboTracker::kNoTime) {
 				ImU32 col = pal::muted;
@@ -2303,9 +2336,20 @@ void on_overlay(reshade::api::effect_runtime *rt)
 			// O resultado (saiu / onde caiu) fica na tela até você começar a próxima tentativa.
 			if (ev == kofc::ComboTracker::Event::Advanced && g.tracker.current() == 1) g.flash = 0;
 			// Tentativa nova: zera; depois junta os sinais que o jogo ligar (o do 1º acerto vem logo depois do botão)
-			if (g.tracker.current() == 1 && (ev == kofc::ComboTracker::Event::Advanced || ev == kofc::ComboTracker::Event::Dropped)) g.attempt_flags = 0;
-			if (game_live() && g.game.flags_known)
-				g.attempt_flags |= g.game.flags_seen[g.player] & (kofc_game::kCounter | kofc_game::kPunish);
+			if (g.tracker.current() == 1 && (ev == kofc::ComboTracker::Event::Advanced || ev == kofc::ComboTracker::Event::Dropped)) {
+				g.attempt_flags = 0;
+				g.step_flags.assign(g.tracker.size(), 0);
+			}
+			if (game_live() && g.game.flags_known) {
+				const uint32_t seen = g.game.flags_seen[g.player];
+				g.attempt_flags |= seen & (kofc_game::kCounter | kofc_game::kPunish | kofc_game::kAnyCancel);
+				// O cancelamento é do golpe apertado por último (ou do último, se o combo acabou de sair)
+				if (seen & kofc_game::kAnyCancel) {
+					const int k = g.tracker.current() > 0 ? static_cast<int>(g.tracker.current()) - 1 : g.flash == 1 ? static_cast<int>(g.tracker.size()) - 1 : -1;
+					if (g.step_flags.size() != g.tracker.size()) g.step_flags.assign(g.tracker.size(), 0);
+					if (k >= 0 && static_cast<size_t>(k) < g.step_flags.size()) g.step_flags[static_cast<size_t>(k)] |= seen & kofc_game::kAnyCancel;
+				}
+			}
 			if (ev == kofc::ComboTracker::Event::Completed) {
 				g.flash = 1;
 				g.flash_until = GetTickCount64() + 900;
@@ -2344,6 +2388,9 @@ void on_overlay(reshade::api::effect_runtime *rt)
 				if (!tl.empty()) line += " | tempos (quadros; b = desde o botão)" + tl;
 				if (g.attempt_flags & kofc_game::kCounter) line += " | contra-ataque";
 				if (g.attempt_flags & kofc_game::kPunish) line += " | punição";
+				if (g.attempt_flags & kofc_game::kSuperCancel) line += " | super cancel";
+				if (g.attempt_flags & kofc_game::kAdvancedCancel) line += " | advanced cancel";
+				if (g.attempt_flags & kofc_game::kClimaxCancel) line += " | climax cancel";
 				reshade::log::message(reshade::log::level::info, line.c_str());
 			}
 		}
@@ -2502,6 +2549,7 @@ void on_overlay(reshade::api::effect_runtime *rt)
 				if (show_track) {
 					if (g.attempt_flags & kofc_game::kCounter) ct.first_label = "Contra-ataque";
 					else if (g.attempt_flags & kofc_game::kPunish) ct.first_label = "Puni\xC3\xA7\xC3\xA3o";
+					if (g.step_flags.size() == steps.size()) ct.step_flags = &g.step_flags;
 				}
 				r.draw = [chips, states, cs, ct](ImDrawList *dl, float x, float y, float) { draw_chips(dl, *chips, ImVec2(x, y), cs, *states, true, ct); };
 				rows.push_back(std::move(r));
@@ -2541,6 +2589,8 @@ void on_overlay(reshade::api::effect_runtime *rt)
 						if (g.tracker.using_hits()) advice = "Acertou tudo.";
 						if (g.attempt_flags & kofc_game::kCounter) advice += std::string(advice.empty() ? "" : " ") + "Come\xC3\xA7ou com contra-ataque.";
 						else if (g.attempt_flags & kofc_game::kPunish) advice += std::string(advice.empty() ? "" : " ") + "Come\xC3\xA7ou com puni\xC3\xA7\xC3\xA3o.";
+						if (g.attempt_flags & kofc_game::kAnyCancel)
+							advice += std::string(advice.empty() ? "" : " ") + "Com " + cancel_label(g.attempt_flags & kofc_game::kAnyCancel) + ".";
 						right1 = "Fim da sequ\xC3\xAA" "ncia";
 					} else if (result_shown && g.flash == 2) {
 						lead_col = pal::bad;
@@ -2558,6 +2608,14 @@ void on_overlay(reshade::api::effect_runtime *rt)
 						} else if (g.flash_reason == R::Broke) {
 							lead = "! O combo caiu no passo " + n + ".";
 							advice = blocked ? "O advers\xC3\xA1rio se recuperou e defendeu." : "Confira o tempo desse comando.";
+						}
+						// Golpe que entra cancelando (>>), mas o jogo não registrou cancelamento nele
+						if (g.flash_step >= 1 && game_live() && g.game.flags_known) {
+							const size_t k = static_cast<size_t>(g.flash_step);
+							const bool cancelled = k < g.step_flags.size() && (g.step_flags[k] & kofc_game::kAnyCancel);
+							for (const Chip &c : *chips)
+								if (c.step && c.index == g.flash_step && c.instruction == "Emende" && !cancelled)
+									advice = "O jogo n\xC3\xA3o registrou o cancelamento (>>) nesse golpe.";
 						}
 						// Combo que começa com contra-ataque, mas o 1º acerto não foi contra-ataque
 						if (g.flash_step >= 1 && game_live() && g.game.flags_known && !(g.attempt_flags & kofc_game::kCounter)) {

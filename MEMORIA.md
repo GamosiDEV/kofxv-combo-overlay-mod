@@ -191,6 +191,11 @@ O usuário não pode deixar este Linux ligado e vai continuar a sessão pela nuv
 - **Compilação automática (GitHub Actions, `.github/workflows/compilar.yml`):** cada push na `main` compila no Windows (Visual Studio, `cmake -A x64`), roda os testes no Windows e no Linux (com ASan/UBSan e o teste do editor em Node) e guarda o pacote em Actions > Artifacts (30 dias). Etiqueta `v*` publica a versão em Releases (com `-` = pré-lançamento; notas em `docs/notas/<etiqueta>.md`). Assim a nuvem não precisa do toolchain nem do `gh` para entregar o pacote: o usuário baixa pela aba Actions. Publicar (enviar etiqueta) continua precisando do ok do usuário.
 - Ficaram só neste Linux (fora do git): `research/local-ue4ss-20261202/` (backup do UE4SS e logs; os resultados estão em `research/NOTAS.md`), `build/`, `dist/`, `third_party/`.
 
+## Depois do roteiro (2026-12-03)
+
+O usuário pediu: (1) confirmar cancelamentos, (3) listar combos do guia com texto solto, (4) no final apagar o pré-lançamento v0.3.0-teste (confirmar antes: é permanente). Ler a barra (2) foi descartado de novo.
+- **Cancelamentos (feito, falta o teste no jogo):** `scan_game` acha os bits de IsSuperCancel/IsAdvancedCancel/IsClimaxCancel (4/5/6; opcionais, 32 = não achado); `normalize` → `kSuperCancel/kAdvancedCancel/kClimaxCancel`. Addon: `step_flags` por passo (cancelamento atribuído ao golpe apertado por último, ou ao último se o combo acabou de sair), rótulo dourado embaixo do bloco ("+9  Super cancel"), resultado "Com Super cancel.", log "| super cancel". Aviso "o jogo não registrou o cancelamento (>>)" só vale para `>>`, que quase não aparece no guia (3 vezes): o guia escreve todo cancelamento com `>`.
+
 ## Lembretes
 
 - Commits em português, terminando com `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Fazer o push depois de cada etapa: o usuário não quer perder nada.
