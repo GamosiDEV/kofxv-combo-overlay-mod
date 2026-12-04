@@ -743,36 +743,40 @@ static void test_characters()
 	EXPECT_EQ(std::to_string(chara_code(0) == nullptr) + std::to_string(chara_code(68) == nullptr), "11");
 	CharaMap m;
 	EXPECT_EQ(m.lookup(2).name + "/" + std::to_string(m.lookup(2).confirmed), "Shun’ei/1"); // conferido no jogo
-	EXPECT_EQ(m.lookup(7).name + "/" + std::to_string(m.lookup(7).confirmed), "Kyo Kusanagi/0");
+	EXPECT_EQ(m.lookup(7).name + "/" + std::to_string(m.lookup(7).confirmed), "Kyo Kusanagi/1");
+	EXPECT_EQ(m.lookup(38).name + "/" + std::to_string(m.lookup(38).confirmed), "Blue Mary/0"); // MRY, falta conferir
 	EXPECT_EQ(m.lookup(13).name, "Krohnen McDougall");
 	EXPECT_EQ(std::to_string(m.lookup(11).confirmed), "1"); // ASH, conferido no jogo
 	EXPECT_EQ(m.lookup(35).name + "/" + std::to_string(m.lookup(35).confirmed), "Mai Shiranui/1"); // MAI, conferido no jogo
-	EXPECT_EQ(m.lookup(49).name, ""); // DLC: ninguém sabe ainda
-	m.learn("D07", "Rock Howard");
+	EXPECT_EQ(m.lookup(49).name + "/" + std::to_string(m.lookup(49).confirmed), "Orochi Yashiro/1"); // D07, conferido
+	EXPECT_EQ(m.lookup(55).name + "/" + m.lookup(67).name, "Omega Rugal/Vice"); // D15 e D23
+	EXPECT_EQ(m.lookup(58).name + "/" + m.lookup(56).name, "/"); // D14 e D15_BOSS: ninguém sabe ainda
+	m.learn("D07", "Rock Howard"); // correção da pessoa vale mais
 	EXPECT_EQ(m.lookup(49).name + "/" + std::to_string(m.lookup(49).confirmed), "Rock Howard/1");
-	m.learn("KYO", "Kyo Kusanagi"); // confirmar um pronto
-	EXPECT_EQ(std::to_string(m.lookup(7).confirmed), "1");
-	EXPECT_EQ(m.to_string(), "D07:Rock Howard|KYO:Kyo Kusanagi");
+	m.learn("MRY", "Blue Mary"); // confirmar um pronto
+	EXPECT_EQ(std::to_string(m.lookup(38).confirmed), "1");
+	EXPECT_EQ(m.to_string(), "D07:Rock Howard|MRY:Blue Mary");
 	const CharaMap back = CharaMap::from_string(m.to_string());
 	EXPECT_EQ(back.to_string(), m.to_string());
 	EXPECT_EQ(CharaMap::from_string("XYZ:Nada|D01: Gato |:x|D02:").to_string(), "D01:Gato");
-	m.learn("D07", ""); // esquecer
-	EXPECT_EQ(m.lookup(49).name, "");
+	m.learn("D07", ""); // esquecer: volta ao conferido
+	EXPECT_EQ(m.lookup(49).name, "Orochi Yashiro");
 
-	// Os 39 do elenco base existem no guia gerado (nenhum nome digitado errado)
+	// Todos os nomes prontos existem no guia gerado (nenhum nome digitado errado)
 	std::ifstream in(KOFC_GUIDE_FILE, std::ios::binary);
 	if (!in) return;
 	std::stringstream buf;
 	buf << in.rdbuf();
 	const ComboFile f = parse_combo_file(buf.str());
 	int missing = 0;
-	for (int id = 1; id <= 39; ++id) {
+	for (int id = 1; chara_code(id) != nullptr; ++id) {
 		const std::string name = CharaMap().lookup(id).name;
+		if (id > 39 && name.empty()) continue;
 		bool found = false;
 		for (const auto &c : f.characters) found = found || c.name == name;
 		if (!found) {
 			++missing;
-			std::printf("  nome do elenco base fora do guia: %s\n", name.c_str());
+			std::printf("  nome pronto fora do guia: %s\n", name.c_str());
 		}
 	}
 	EXPECT_EQ(std::to_string(missing), "0");

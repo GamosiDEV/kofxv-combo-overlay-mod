@@ -2,7 +2,7 @@
 
 Notas de desenvolvimento: o estado do projeto, as decisões, as descobertas da pesquisa e o histórico das etapas. O mod foi desenvolvido com a ajuda de um assistente de IA (Claude Code), e este arquivo é o ponto de retomada entre as conversas: quem continuar o trabalho deve ler inteiro antes. **Atualize ao terminar cada etapa.**
 
-Última atualização: 2026-12-03 (versão 1.0.0).
+Última atualização: 2026-12-04 (versão 1.0.1, preparada).
 
 ## O que é
 
@@ -59,7 +59,7 @@ Overlay de combos para o **The King of Fighters XV**, feito como **addon do ReSh
 | `tracker.*` | Marcação dos passos: `build_steps` (combo → passos) e `ComboTracker` (folgas aproximadas em `TrackerTiming`). |
 | `hotkeys.*` | 14 ações com atalho configurável (`Key...` no `.ini`, formato "vk ctrl shift alt"). |
 | `gamestate.*` | Leitura da luta direto da memória (veja "Pesquisa"). Windows apenas. |
-| `characters.*` | Código do jogo (`ECharacterID`) → nome do guia. `CharaMap`: 39 do elenco base prontos (8 conferidos, `confirmed`), DLCs e correções aprendidos pelo menu (`CharacterMap=D07:Nome\|KYO:Nome` no `.ini`). |
+| `characters.*` | Código do jogo (`ECharacterID`) → nome do guia. `CharaMap`: elenco base e DLCs prontos na tabela `kBase` (todos conferidos menos MRY; D14 e os `_BOSS` sem nome); correções aprendidas pelo menu (`CharacterMap=D07:Nome\|KYO:Nome` no `.ini`) valem mais que a tabela. |
 | `addon.cpp` | O addon: desenho em linhas (`Row`, `draw_rows`), a caixa presa pelo canto superior esquerdo (`PanelLeft`/`PanelTop`), o menu na aba Add-ons, o editor dentro do jogo, a calibração dos botões (Shift+F9), o modo memória, os atalhos e o diagnóstico `GameDiagnostics=1`. |
 
 Fora do `src/`:
@@ -144,7 +144,7 @@ Teste da reserva (2026-12-02, build `ce1d328`): 8 de 11 e 1 de 3 no 1º combo do
 
 - v0.6.0 (2026-12-03, oficial): fase 7 (gravar um combo, Ctrl+F9). Publicada pela etiqueta `v0.6.0`. Com ela, as 7 fases do roteiro estão publicadas.
 
-Pendências (2026-12-03): **o usuário vai testar os atalhos pelo controle depois** (segurar Back + direcional/LB/RB/Y/X/B/A/L3/R3; conferir se o KOF XV usa o Back no treino; se usar, trocar o botão de segurar na aba Controle) — lembrar de pedir o resultado e o ReShade.log. Também: conferir os outros 29 códigos do elenco base e os nomes dos DLCs (pelo menu Dados da luta).
+Pendências (2026-12-03): **o usuário vai testar os atalhos pelo controle depois** (segurar Back + direcional/LB/RB/Y/X/B/A/L3/R3; conferir se o KOF XV usa o Back no treino; se usar, trocar o botão de segurar na aba Controle) — lembrar de pedir o resultado e o ReShade.log. Personagens: resolvido na v1.0.1 (falta só a Blue Mary).
 
 ## Roteiro (combinado com o usuário em 2026-12-02)
 
@@ -205,6 +205,13 @@ O usuário pediu: (1) confirmar cancelamentos, (3) listar combos do guia com tex
 O usuário pediu para fechar tudo numa 1.0.0 e deixar o git "bonitinho e organizado" para publicar o mod. Decisões dele: **licença MIT** (LICENSE na raiz, também no zip como LICENÇA.txt; a Lato segue OFL e o kof-guia.txt segue com os créditos do kof-xv-guia e das wikis); **notas de trabalho mantidas, sem dados pessoais**: este arquivo foi movido da raiz para `docs/desenvolvimento/MEMORIA.md` (o CLAUDE.md aponta para cá) e os caminhos do computador dele saíram; **imagens no README**: os prints do ReShade (F12) saem sem a caixa do mod, então foram usados dois prints que ele mandou na conversa (`docs/imagens/combo-concluido.png` e `combo-caiu.png`); **descrição e tópicos do GitHub**: preencher, mostrando o texto antes. Também: README reorganizado (o que faz, imagens, como funciona, desenvolvimento, licença e créditos), `CHANGELOG.md`, modelos de issue em `.github/ISSUE_TEMPLATE/`.
 
 - **v1.0.0 publicada (2026-12-03)**, etiqueta `v1.0.0`, pelo GitHub Actions. Zip conferido (11 itens, com LICENÇA.txt = MIT + AVISOS.md). Página do GitHub: descrição, site (releases/latest) e tópicos preenchidos; licença reconhecida como MIT (LICENSE só com o texto MIT; terceiros em AVISOS.md).
+
+## Versão 1.0.1: todos os personagens (2026-12-04)
+
+O usuário (agora no Windows nativo, GTX 1050 Ti, jogo em `A:\SteamLibrary`) passou por todos os personagens no Treino e mandou o `ReShade.ini` e o `ReShade.log`. O `CharacterMap` trouxe os 22 DLCs (tabela em `research/NOTAS.md`, "Nomes dos DLCs"); o log confirma cada um (combos marcados logo depois, a maioria com hits). Elenco base: passou por 28 dos 29 não conferidos sem corrigir nenhum → marcados como conferidos; Blue Mary não apareceu no log e segue "ainda não conferido". Leitura da luta funcionou no Windows nativo (pontos achados pelo formato do código, mesmos deslocamentos do Linux). Uma lista de IDs feita pelo Gemini foi recusada: não batia com o jogo.
+- `src/characters.cpp`: `kBase` agora tem os DLCs; testes ajustados (340 verificações).
+- Versão 1.0.1 (README, guia, LEIA-ME, CHANGELOG, `docs/notas/v1.0.1.md`). Enviada no branch de trabalho; publicar (main + etiqueta `v1.0.1`) depende do ok do usuário.
+- Ainda pendente: atalhos pelo controle (o `ReShade.ini` dele tem `PadShortcuts=1`, `PadHold=65541`, sem retorno do teste) e a Blue Mary.
 
 ## Lembretes
 

@@ -20,7 +20,7 @@ Objetivo: saber se o overlay consegue ler, sem alterar nada no jogo, (1) se os g
    - `IsDuringCombo(bool& p1inCombo, bool& p2inCombo)`, `IsCounterDamaged`, `IsPunish`, `IsGuardCrash`, `IsCritical`, `IsStun`, `IsReversalMove`, `IsSuperCancel`, `IsClimaxCancel`, `IsAdvancedCancel`...
    - `GetGaugeHP`, `GetGuard`, `GetPowerGauge`, `GetClimaxGauge`, `GetStunPower`, `GetCurrentRound`, `GetBattleTime`...
 5. **Posição dos jogadores:** `AGameModeBattle::GetPlayerActorLocation(EPlayerID)` e `UGamePlayGameInstanceSubsystem::GetPlayerWorldPosition(EPlayerID)`. `EPlayerID`: 0 = Player1, 1 = Player2.
-6. **Personagens:** `ECharacterID` usa códigos de 3 letras (`KYO` = 7, `IOR` = 8, `SHU` = 2, `TRY` = 28...). Os DLCs aparecem como `D01`…`D23`, com nomes ainda **não confirmados**: só mapear o que for visto no jogo.
+6. **Personagens:** `ECharacterID` usa códigos de 3 letras (`KYO` = 7, `IOR` = 8, `SHU` = 2, `TRY` = 28...). Os DLCs aparecem como `D01`…`D23` (mais `D15_BOSS` e `D21_BOSS`); os nomes foram conferidos no jogo (veja "Nomes dos DLCs" abaixo).
 7. **UE4SS em Lua:** parâmetros de saída se passam como tabela vazia; depois da chamada, a tabela tem um campo com o nome do parâmetro (`t.P1`).
 
 ## Tentativas
@@ -62,6 +62,29 @@ Análise estática do executável 2.52.0 (`TimeDateStamp` 0x6a7dc969, `SizeOfIma
 
 `UDebugGameInstanceSubsystem::GetCharaNameString` devolve texto vazio no jogo final: os nomes dos DLCs (`D01`…`D23`) precisam ser confirmados no jogo.
 
+### Nomes dos DLCs (conferidos no jogo, 2026-12-03, Windows)
+
+O usuário jogou cada DLC no Treino e escolheu o nome no menu "Quem é"; o ReShade.log mostra, logo depois de cada escolha, combos daquele personagem marcados, a maioria saindo com os hits contados.
+
+| Código | Personagem | Código | Personagem |
+|---|---|---|---|
+| D01 | Rock Howard | D13 | Najd |
+| D02 | B. Jenet | D14 | (não apareceu) |
+| D03 | Gato | D15 | Omega Rugal |
+| D04 | Geese Howard | D16 | Kim Kaphwan |
+| D05 | Billy Kane | D17 | Sylvie Paula Paula |
+| D06 | Ryuji Yamazaki | D18 | Shingo Yabuki |
+| D07 | Orochi Yashiro | D19 | Hinako Shijo |
+| D08 | Orochi Shermie | D20 | Duo Lon |
+| D09 | Orochi Chris | D21 | Goenitz |
+| D10 | Haohmaru | D22 | Mature |
+| D11 | Nakoruru | D23 | Vice |
+| D12 | Darli Dagger | | |
+
+A numeração não segue a ordem de lançamento (Omega Rugal, o primeiro DLC, é D15; Najd é D13). `D15_BOSS` e `D21_BOSS` ficam ao lado de Omega Rugal e Goenitz, os dois chefes do Boss Challenge, mas isso não foi visto no jogo: ficam sem nome. Uma lista de "IDs internos" gerada por outra IA (d01–d22, Kim em d15, Mature em d21, d04_BOSS, d17_BOSS) não bateu com o jogo.
+
+Na mesma sessão o usuário passou por todo o elenco base (menos Blue Mary) com o personagem automático ligado e não corrigiu nenhum nome: os 28 que faltavam ficaram como conferidos.
+
 ## Conclusão
 
 O addon consegue ler, **direto da memória e sem UE4SS**, o personagem de cada lado, a posição (o lado da tela) e os hits do combo, na versão 2.52.0 do jogo. A leitura não chama código do jogo e se desliga sozinha em outra versão.
@@ -71,7 +94,7 @@ O UE4SS foi removido do jogo depois da pesquisa (cópia local em `research/local
 ## O que ainda está em aberto
 
 - `IsCounterDamaged`, `IsPunish`, `IsGuardCrash`: falta um teste dirigido, com contra-ataque ligado no treino.
-- Nomes dos DLCs (`D01`…`D23`): só mapear o que for visto no jogo.
+- Blue Mary (MRY), `D14`, `D15_BOSS` e `D21_BOSS`: ainda não vistos no jogo.
 - Defesa pela memória: o UE4SS mostrou a guarda caindo ao defender (`GetGuard`), mas o campo na memória ainda não foi procurado.
 
 ## Fase 4: sinais da tela e guarda (2026-12-03)

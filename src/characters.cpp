@@ -14,8 +14,10 @@ const char *const kCodes[] = {
 	"D22", "D23",
 };
 
-// Elenco base: os códigos 1..39 vêm em grupos de 3 na ordem dos times do jogo, e cada grupo bate com um
-// time do guia (ex.: KDS/MXI/WHP = K', Maxima, Whip). "conf" = conferido no jogo (capturas e leitura).
+// Quem é cada código. Elenco base: os códigos 1..39 vêm em grupos de 3 na ordem dos times do jogo, e cada
+// grupo bate com um time do guia (ex.: KDS/MXI/WHP = K', Maxima, Whip). DLCs: escolhidos no menu "Quem é"
+// jogando cada um no Treino (Windows, 2026-12-03). "conf" = conferido no jogo (capturas e leitura).
+// Blue Mary (MRY) ainda falta conferir; D14 e os chefes (D15_BOSS, D21_BOSS) não apareceram.
 struct Base {
 	const char *code, *name;
 	bool conf;
@@ -23,17 +25,26 @@ struct Base {
 const Base kBase[] = {
 	{"BEN", "Benimaru Nikaido", true}, {"SHU", "Shun\xE2\x80\x99" "ei", true}, {"MTK", "Meitenkun", true},
 	{"HDR", "Heidern", true}, {"ISR", "Isla", true}, {"DLR", "Dolores", true},
-	{"KYO", "Kyo Kusanagi", false}, {"IOR", "Iori Yagami", false}, {"CZR", "Chizuru Kagura", false},
-	{"KKR", "Kukri", false}, {"ASH", "Ash Crimson", true}, {"ERZ", "Elisabeth Blanctorche", false},
-	{"CLN", "Krohnen McDougall", false}, {"KLA", "Kula Diamond", false}, {"AGL", "\xC3\x81ngel", false},
-	{"YSR", "Yashiro Nanakase", false}, {"SRM", "Shermie", false}, {"CRS", "Chris", false},
-	{"KDS", "K\xE2\x80\x99", false}, {"MXI", "Maxima", false}, {"WHP", "Whip", false},
-	{"RMN", "Ram\xC3\xB3n", false}, {"KOD", "King of Dinosaurs", false}, {"ANT", "Antonov", false},
-	{"LEO", "Leona Heidern", true}, {"RLF", "Ralf Jones", false}, {"CLK", "Clark Still", false},
-	{"TRY", "Terry Bogard", true}, {"ADY", "Andy Bogard", false}, {"JOE", "Joe Higashi", false},
-	{"RYO", "Ryo Sakazaki", false}, {"RBT", "Robert Garcia", false}, {"KNG", "King", false},
-	{"YRI", "Yuri Sakazaki", false}, {"MAI", "Mai Shiranui", true}, {"ATN", "Athena Asamiya", false},
-	{"LUO", "Luong", false}, {"MRY", "Blue Mary", false}, {"VNS", "Vanessa", false},
+	{"KYO", "Kyo Kusanagi", true}, {"IOR", "Iori Yagami", true}, {"CZR", "Chizuru Kagura", true},
+	{"KKR", "Kukri", true}, {"ASH", "Ash Crimson", true}, {"ERZ", "Elisabeth Blanctorche", true},
+	{"CLN", "Krohnen McDougall", true}, {"KLA", "Kula Diamond", true}, {"AGL", "\xC3\x81ngel", true},
+	{"YSR", "Yashiro Nanakase", true}, {"SRM", "Shermie", true}, {"CRS", "Chris", true},
+	{"KDS", "K\xE2\x80\x99", true}, {"MXI", "Maxima", true}, {"WHP", "Whip", true},
+	{"RMN", "Ram\xC3\xB3n", true}, {"KOD", "King of Dinosaurs", true}, {"ANT", "Antonov", true},
+	{"LEO", "Leona Heidern", true}, {"RLF", "Ralf Jones", true}, {"CLK", "Clark Still", true},
+	{"TRY", "Terry Bogard", true}, {"ADY", "Andy Bogard", true}, {"JOE", "Joe Higashi", true},
+	{"RYO", "Ryo Sakazaki", true}, {"RBT", "Robert Garcia", true}, {"KNG", "King", true},
+	{"YRI", "Yuri Sakazaki", true}, {"MAI", "Mai Shiranui", true}, {"ATN", "Athena Asamiya", true},
+	{"LUO", "Luong", true}, {"MRY", "Blue Mary", false}, {"VNS", "Vanessa", true},
+	// DLCs
+	{"D01", "Rock Howard", true}, {"D02", "B. Jenet", true}, {"D03", "Gato", true},
+	{"D04", "Geese Howard", true}, {"D05", "Billy Kane", true}, {"D06", "Ryuji Yamazaki", true},
+	{"D07", "Orochi Yashiro", true}, {"D08", "Orochi Shermie", true}, {"D09", "Orochi Chris", true},
+	{"D10", "Haohmaru", true}, {"D11", "Nakoruru", true}, {"D12", "Darli Dagger", true},
+	{"D13", "Najd", true}, {"D15", "Omega Rugal", true}, {"D16", "Kim Kaphwan", true},
+	{"D17", "Sylvie Paula Paula", true}, {"D18", "Shingo Yabuki", true}, {"D19", "Hinako Shijo", true},
+	{"D20", "Duo Lon", true}, {"D21", "Goenitz", true}, {"D22", "Mature", true},
+	{"D23", "Vice", true},
 };
 
 std::string trim(const std::string &s)

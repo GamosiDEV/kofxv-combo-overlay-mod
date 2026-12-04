@@ -23,7 +23,7 @@ Overlay de combos para o **The King of Fighters XV** no modo Treino: mostra o co
 
 É um addon do [ReShade](https://reshade.me): o desenho sai pela própria imagem do jogo. Por isso funciona igual no Windows e no Linux (Proton), inclusive em tela cheia. O addon não altera nada no jogo: ele desenha por cima da imagem e **lê** da memória (só leitura) o personagem de cada lado, a posição, os hits, a guarda e os avisos de contra-ataque, punição e cancelamento, para marcar o combo com o que de fato aconteceu.
 
-> **Estado (versão 1.0.0):** testado no KOF XV (versão 2.52.0) no Windows e no Linux com Proton (DirectX 11). Tudo foi testado no jogo, menos os atalhos pelo controle (segurar o Back), que ainda não foram experimentados com um controle de verdade.
+> **Estado (versão 1.0.1):** testado no KOF XV (versão 2.52.0) no Windows e no Linux com Proton (DirectX 11). Tudo foi testado no jogo, menos os atalhos pelo controle (segurar o Back), que ainda não foram experimentados com um controle de verdade.
 
 ## Baixar e instalar
 
@@ -229,7 +229,7 @@ O overlay lê três coisas da memória do jogo, sem alterar nada: o personagem d
 
 Tudo fica em Home > Add-ons > KOF Combos > aba **Dados da luta**, onde você também escolhe se é o jogador 1 ou 2.
 
-**Quem é cada personagem:** o jogo identifica os personagens por códigos (KYO, IOR...). Dez foram conferidos no jogo (Shun'ei, Meitenkun, Benimaru, Heidern, Isla, Dolores, Terry, Leona, Ash e Mai). Os outros 29 do elenco base seguem a ordem dos times do jogo, que bate com o guia, mas ainda não foram conferidos: o menu mostra "ainda não conferido" e tem o botão **Está certo** e a lista **Quem é** para corrigir. Os personagens de DLC o overlay não sabe: na primeira vez, ele pede para você escolher quem é, e lembra.
+**Quem é cada personagem:** o jogo identifica os personagens por códigos (KYO, IOR...). O mod já sabe quem é cada um: foram conferidos no jogo 38 dos 39 do elenco base e os 22 personagens de DLC. Só a Blue Mary aparece como "ainda não conferido", com o botão **Está certo**. Se algum código aparecer sem nome, ou com o nome errado, escolha o certo na lista **Quem é**: o mod lembra.
 
 O mod acha esses pontos sozinho ao abrir o jogo, pelo formato do código (testado na versão 2.52.0), então uma atualização que só mude as coisas de lugar não quebra a leitura. Se algum ponto não for achado, a leitura se desliga, o overlay volta a conferir só os comandos e o menu (aba Dados da luta) e o `ReShade.log` dizem qual faltou.
 
@@ -297,7 +297,7 @@ As escolhas ficam salvas no `ReShade.ini`, na seção `[KOF_COMBOS]`.
 ## O que falta
 
 - Testar os atalhos pelo controle (segurar o Back) com um controle de verdade.
-- Conferir no jogo os 29 personagens do elenco base que ainda não foram conferidos e os nomes dos personagens de DLC (o menu Dados da luta tem "Está certo" e "Quem é").
+- Conferir no jogo a Blue Mary (o menu Dados da luta tem "Está certo" e "Quem é").
 - Corrigir no projeto [kof-xv-guia](https://github.com/GamosiDEV/kof-xv-guia) os combos com texto solto listados em [docs/guia-texto-solto.md](docs/guia-texto-solto.md).
 
 ## Desenvolvimento
