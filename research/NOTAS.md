@@ -83,7 +83,7 @@ O usuário jogou cada DLC no Treino e escolheu o nome no menu "Quem é"; o ReSha
 
 A numeração não segue a ordem de lançamento (Omega Rugal, o primeiro DLC, é D15; Najd é D13). `D15_BOSS` e `D21_BOSS` ficam ao lado de Omega Rugal e Goenitz, os dois chefes do Boss Challenge, mas isso não foi visto no jogo: ficam sem nome. Uma lista de "IDs internos" gerada por outra IA (d01–d22, Kim em d15, Mature em d21, d04_BOSS, d17_BOSS) não bateu com o jogo.
 
-Na mesma sessão o usuário passou por todo o elenco base (menos Blue Mary) com o personagem automático ligado e não corrigiu nenhum nome: os 28 que faltavam ficaram como conferidos.
+Na mesma sessão o usuário passou por todo o elenco base com o personagem automático ligado e não corrigiu nenhum nome: os 29 que faltavam ficaram como conferidos (Blue Mary não deixou combo no log, mas o usuário confirmou que passou por ela).
 
 ## Conclusão
 
@@ -94,7 +94,7 @@ O UE4SS foi removido do jogo depois da pesquisa (cópia local em `research/local
 ## O que ainda está em aberto
 
 - `IsCounterDamaged`, `IsPunish`, `IsGuardCrash`: falta um teste dirigido, com contra-ataque ligado no treino.
-- Blue Mary (MRY), `D14`, `D15_BOSS` e `D21_BOSS`: ainda não vistos no jogo.
+- `D14`, `D15_BOSS` e `D21_BOSS`: ainda não vistos no jogo.
 - Defesa pela memória: o UE4SS mostrou a guarda caindo ao defender (`GetGuard`), mas o campo na memória ainda não foi procurado.
 
 ## Fase 4: sinais da tela e guarda (2026-12-03)

@@ -17,7 +17,7 @@ const char *const kCodes[] = {
 // Quem é cada código. Elenco base: os códigos 1..39 vêm em grupos de 3 na ordem dos times do jogo, e cada
 // grupo bate com um time do guia (ex.: KDS/MXI/WHP = K', Maxima, Whip). DLCs: escolhidos no menu "Quem é"
 // jogando cada um no Treino (Windows, 2026-12-03). "conf" = conferido no jogo (capturas e leitura).
-// Blue Mary (MRY) ainda falta conferir; D14 e os chefes (D15_BOSS, D21_BOSS) não apareceram.
+// D14 e os chefes (D15_BOSS, D21_BOSS) não apareceram: ficam sem nome.
 struct Base {
 	const char *code, *name;
 	bool conf;
@@ -35,7 +35,7 @@ const Base kBase[] = {
 	{"TRY", "Terry Bogard", true}, {"ADY", "Andy Bogard", true}, {"JOE", "Joe Higashi", true},
 	{"RYO", "Ryo Sakazaki", true}, {"RBT", "Robert Garcia", true}, {"KNG", "King", true},
 	{"YRI", "Yuri Sakazaki", true}, {"MAI", "Mai Shiranui", true}, {"ATN", "Athena Asamiya", true},
-	{"LUO", "Luong", true}, {"MRY", "Blue Mary", false}, {"VNS", "Vanessa", true},
+	{"LUO", "Luong", true}, {"MRY", "Blue Mary", true}, {"VNS", "Vanessa", true},
 	// DLCs
 	{"D01", "Rock Howard", true}, {"D02", "B. Jenet", true}, {"D03", "Gato", true},
 	{"D04", "Geese Howard", true}, {"D05", "Billy Kane", true}, {"D06", "Ryuji Yamazaki", true},

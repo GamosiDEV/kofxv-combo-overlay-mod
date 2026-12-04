@@ -59,7 +59,7 @@ Overlay de combos para o **The King of Fighters XV**, feito como **addon do ReSh
 | `tracker.*` | Marcação dos passos: `build_steps` (combo → passos) e `ComboTracker` (folgas aproximadas em `TrackerTiming`). |
 | `hotkeys.*` | 14 ações com atalho configurável (`Key...` no `.ini`, formato "vk ctrl shift alt"). |
 | `gamestate.*` | Leitura da luta direto da memória (veja "Pesquisa"). Windows apenas. |
-| `characters.*` | Código do jogo (`ECharacterID`) → nome do guia. `CharaMap`: elenco base e DLCs prontos na tabela `kBase` (todos conferidos menos MRY; D14 e os `_BOSS` sem nome); correções aprendidas pelo menu (`CharacterMap=D07:Nome\|KYO:Nome` no `.ini`) valem mais que a tabela. |
+| `characters.*` | Código do jogo (`ECharacterID`) → nome do guia. `CharaMap`: elenco base e DLCs prontos na tabela `kBase` (todos conferidos; D14 e os `_BOSS` sem nome); correções aprendidas pelo menu (`CharacterMap=D07:Nome\|KYO:Nome` no `.ini`) valem mais que a tabela. |
 | `addon.cpp` | O addon: desenho em linhas (`Row`, `draw_rows`), a caixa presa pelo canto superior esquerdo (`PanelLeft`/`PanelTop`), o menu na aba Add-ons, o editor dentro do jogo, a calibração dos botões (Shift+F9), o modo memória, os atalhos e o diagnóstico `GameDiagnostics=1`. |
 
 Fora do `src/`:
@@ -144,7 +144,7 @@ Teste da reserva (2026-12-02, build `ce1d328`): 8 de 11 e 1 de 3 no 1º combo do
 
 - v0.6.0 (2026-12-03, oficial): fase 7 (gravar um combo, Ctrl+F9). Publicada pela etiqueta `v0.6.0`. Com ela, as 7 fases do roteiro estão publicadas.
 
-Pendências (2026-12-03): **o usuário vai testar os atalhos pelo controle depois** (segurar Back + direcional/LB/RB/Y/X/B/A/L3/R3; conferir se o KOF XV usa o Back no treino; se usar, trocar o botão de segurar na aba Controle) — lembrar de pedir o resultado e o ReShade.log. Personagens: resolvido na v1.0.1 (falta só a Blue Mary).
+Pendências (2026-12-03): **o usuário vai testar os atalhos pelo controle depois** (segurar Back + direcional/LB/RB/Y/X/B/A/L3/R3; conferir se o KOF XV usa o Back no treino; se usar, trocar o botão de segurar na aba Controle) — lembrar de pedir o resultado e o ReShade.log. Personagens: resolvido na v1.0.1.
 
 ## Roteiro (combinado com o usuário em 2026-12-02)
 
@@ -208,10 +208,10 @@ O usuário pediu para fechar tudo numa 1.0.0 e deixar o git "bonitinho e organiz
 
 ## Versão 1.0.1: todos os personagens (2026-12-04)
 
-O usuário (agora no Windows nativo, GTX 1050 Ti, jogo em `A:\SteamLibrary`) passou por todos os personagens no Treino e mandou o `ReShade.ini` e o `ReShade.log`. O `CharacterMap` trouxe os 22 DLCs (tabela em `research/NOTAS.md`, "Nomes dos DLCs"); o log confirma cada um (combos marcados logo depois, a maioria com hits). Elenco base: passou por 28 dos 29 não conferidos sem corrigir nenhum → marcados como conferidos; Blue Mary não apareceu no log e segue "ainda não conferido". Leitura da luta funcionou no Windows nativo (pontos achados pelo formato do código, mesmos deslocamentos do Linux). Uma lista de IDs feita pelo Gemini foi recusada: não batia com o jogo.
+O usuário (agora no Windows nativo, GTX 1050 Ti, jogo em `A:\SteamLibrary`) passou por todos os personagens no Treino e mandou o `ReShade.ini` e o `ReShade.log`. O `CharacterMap` trouxe os 22 DLCs (tabela em `research/NOTAS.md`, "Nomes dos DLCs"); o log confirma cada um (combos marcados logo depois, a maioria com hits). Elenco base: passou pelos 29 não conferidos sem corrigir nenhum → marcados como conferidos; Blue Mary não deixou combo no log, mas o usuário confirmou que passou por ela → conferida também (os 39). Leitura da luta funcionou no Windows nativo (pontos achados pelo formato do código, mesmos deslocamentos do Linux). Uma lista de IDs feita pelo Gemini foi recusada: não batia com o jogo.
 - `src/characters.cpp`: `kBase` agora tem os DLCs; testes ajustados (340 verificações).
 - Versão 1.0.1 (README, guia, LEIA-ME, CHANGELOG, `docs/notas/v1.0.1.md`). Enviada no branch de trabalho; publicar (main + etiqueta `v1.0.1`) depende do ok do usuário.
-- Ainda pendente: atalhos pelo controle (o `ReShade.ini` dele tem `PadShortcuts=1`, `PadHold=65541`, sem retorno do teste) e a Blue Mary.
+- Ainda pendente: atalhos pelo controle (o `ReShade.ini` dele tem `PadShortcuts=1`, `PadHold=65541`, sem retorno do teste).
 
 ## Lembretes
 

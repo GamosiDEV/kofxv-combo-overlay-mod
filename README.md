@@ -229,7 +229,7 @@ O overlay lê três coisas da memória do jogo, sem alterar nada: o personagem d
 
 Tudo fica em Home > Add-ons > KOF Combos > aba **Dados da luta**, onde você também escolhe se é o jogador 1 ou 2.
 
-**Quem é cada personagem:** o jogo identifica os personagens por códigos (KYO, IOR...). O mod já sabe quem é cada um: foram conferidos no jogo 38 dos 39 do elenco base e os 22 personagens de DLC. Só a Blue Mary aparece como "ainda não conferido", com o botão **Está certo**. Se algum código aparecer sem nome, ou com o nome errado, escolha o certo na lista **Quem é**: o mod lembra.
+**Quem é cada personagem:** o jogo identifica os personagens por códigos (KYO, IOR...). O mod já sabe quem é cada um: foram conferidos no jogo os 39 do elenco base e os 22 personagens de DLC. Se algum código aparecer sem nome, ou com o nome errado, escolha o certo na lista **Quem é**: o mod lembra.
 
 O mod acha esses pontos sozinho ao abrir o jogo, pelo formato do código (testado na versão 2.52.0), então uma atualização que só mude as coisas de lugar não quebra a leitura. Se algum ponto não for achado, a leitura se desliga, o overlay volta a conferir só os comandos e o menu (aba Dados da luta) e o `ReShade.log` dizem qual faltou.
 
@@ -297,7 +297,6 @@ As escolhas ficam salvas no `ReShade.ini`, na seção `[KOF_COMBOS]`.
 ## O que falta
 
 - Testar os atalhos pelo controle (segurar o Back) com um controle de verdade.
-- Conferir no jogo a Blue Mary (o menu Dados da luta tem "Está certo" e "Quem é").
 - Corrigir no projeto [kof-xv-guia](https://github.com/GamosiDEV/kof-xv-guia) os combos com texto solto listados em [docs/guia-texto-solto.md](docs/guia-texto-solto.md).
 
 ## Desenvolvimento

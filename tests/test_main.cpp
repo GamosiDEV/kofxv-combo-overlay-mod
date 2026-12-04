@@ -744,7 +744,7 @@ static void test_characters()
 	CharaMap m;
 	EXPECT_EQ(m.lookup(2).name + "/" + std::to_string(m.lookup(2).confirmed), "Shun’ei/1"); // conferido no jogo
 	EXPECT_EQ(m.lookup(7).name + "/" + std::to_string(m.lookup(7).confirmed), "Kyo Kusanagi/1");
-	EXPECT_EQ(m.lookup(38).name + "/" + std::to_string(m.lookup(38).confirmed), "Blue Mary/0"); // MRY, falta conferir
+	EXPECT_EQ(m.lookup(38).name + "/" + std::to_string(m.lookup(38).confirmed), "Blue Mary/1"); // MRY, conferido
 	EXPECT_EQ(m.lookup(13).name, "Krohnen McDougall");
 	EXPECT_EQ(std::to_string(m.lookup(11).confirmed), "1"); // ASH, conferido no jogo
 	EXPECT_EQ(m.lookup(35).name + "/" + std::to_string(m.lookup(35).confirmed), "Mai Shiranui/1"); // MAI, conferido no jogo
@@ -753,7 +753,7 @@ static void test_characters()
 	EXPECT_EQ(m.lookup(58).name + "/" + m.lookup(56).name, "/"); // D14 e D15_BOSS: ninguém sabe ainda
 	m.learn("D07", "Rock Howard"); // correção da pessoa vale mais
 	EXPECT_EQ(m.lookup(49).name + "/" + std::to_string(m.lookup(49).confirmed), "Rock Howard/1");
-	m.learn("MRY", "Blue Mary"); // confirmar um pronto
+	m.learn("MRY", "Blue Mary"); // confirmar um pronto (fica salvo do mesmo jeito)
 	EXPECT_EQ(std::to_string(m.lookup(38).confirmed), "1");
 	EXPECT_EQ(m.to_string(), "D07:Rock Howard|MRY:Blue Mary");
 	const CharaMap back = CharaMap::from_string(m.to_string());

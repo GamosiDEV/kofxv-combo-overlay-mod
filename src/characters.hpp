@@ -11,7 +11,7 @@ namespace kofc {
 // "KYO" para 7; nullptr fora da faixa 1..67.
 const char *chara_code(int id);
 
-// Associação código -> nome. O elenco base e os 22 DLCs vêm prontos (quase todos conferidos no jogo);
+// Associação código -> nome. O elenco base e os 22 DLCs vêm prontos (conferidos no jogo);
 // um código sem nome a pessoa escolhe uma vez e fica salvo.
 // O que a pessoa escolhe também corrige os prontos.
 class CharaMap {

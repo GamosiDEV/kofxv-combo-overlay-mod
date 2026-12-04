@@ -4,7 +4,7 @@ As notas completas de cada versão estão na página de [versões (Releases)](ht
 
 ## 1.0.1 (2026-12-04)
 
-- Todos os personagens reconhecidos: os 22 de DLC e o elenco base conferidos no jogo (falta só a Blue Mary). Não é mais preciso escolher quem é cada DLC no menu.
+- Todos os personagens reconhecidos: os 22 de DLC e os 39 do elenco base conferidos no jogo. Não é mais preciso escolher quem é cada DLC no menu.
 - Leitura da luta testada também no Windows.
 
 ## 1.0.0 (2026-12-03)
