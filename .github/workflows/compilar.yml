@@ -78,4 +78,10 @@ jobs:
           ARGS=(--title "KOF Combos $TAG")
           if [[ -f "docs/notas/$TAG.md" ]]; then ARGS+=(--notes-file "docs/notas/$TAG.md"); else ARGS+=(--generate-notes); fi
           if [[ "$TAG" == *-* ]]; then ARGS+=(--prerelease); fi
-          gh release create "$TAG" "pacote/$NAME.zip" "${ARGS[@]}"
+          # Versão criada pela página do GitHub (Releases > Draft a new release): só anexa o zip e as notas
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "pacote/$NAME.zip" --clobber
+            if [[ -f "docs/notas/$TAG.md" ]]; then gh release edit "$TAG" --title "KOF Combos $TAG" --notes-file "docs/notas/$TAG.md"; fi
+          else
+            gh release create "$TAG" "pacote/$NAME.zip" "${ARGS[@]}"
+          fi

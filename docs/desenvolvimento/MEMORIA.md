@@ -211,6 +211,7 @@ O usuário pediu para fechar tudo numa 1.0.0 e deixar o git "bonitinho e organiz
 O usuário (agora no Windows nativo, GTX 1050 Ti, jogo em `A:\SteamLibrary`) passou por todos os personagens no Treino e mandou o `ReShade.ini` e o `ReShade.log`. O `CharacterMap` trouxe os 22 DLCs (tabela em `research/NOTAS.md`, "Nomes dos DLCs"); o log confirma cada um (combos marcados logo depois, a maioria com hits). Elenco base: passou pelos 29 não conferidos sem corrigir nenhum → marcados como conferidos; Blue Mary não deixou combo no log, mas o usuário confirmou que passou por ela → conferida também (os 39). Leitura da luta funcionou no Windows nativo (pontos achados pelo formato do código, mesmos deslocamentos do Linux). Uma lista de IDs feita pelo Gemini foi recusada: não batia com o jogo.
 - `src/characters.cpp`: `kBase` agora tem os DLCs; testes ajustados (340 verificações).
 - Versão 1.0.1 (README, guia, LEIA-ME, CHANGELOG, `docs/notas/v1.0.1.md`). Enviada no branch de trabalho; publicar (main + etiqueta `v1.0.1`) depende do ok do usuário.
+- **Etiquetas não saem desta nuvem** (push de tag e API de refs dão 403). O workflow agora aceita versão criada pela página do GitHub: se a release já existe, só anexa o zip (`--clobber`) e põe as notas de `docs/notas/<etiqueta>.md`. Caminho: o usuário cria a release `v1.0.1` (alvo `main`) em Releases > Draft a new release; a etiqueta nova dispara o workflow.
 - Ainda pendente: atalhos pelo controle (o `ReShade.ini` dele tem `PadShortcuts=1`, `PadHold=65541`, sem retorno do teste).
 
 ## Lembretes
