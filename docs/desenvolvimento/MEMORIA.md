@@ -2,14 +2,14 @@
 
 Notas de desenvolvimento: o estado do projeto, as decisões, as descobertas da pesquisa e o histórico das etapas. O mod foi desenvolvido com a ajuda de um assistente de IA (Claude Code), e este arquivo é o ponto de retomada entre as conversas: quem continuar o trabalho deve ler inteiro antes. **Atualize ao terminar cada etapa.**
 
-Última atualização: 2026-12-04 (versão 1.0.1, preparada).
+Última atualização: 2026-12-04 (versão 1.0.1).
 
 ## O que é
 
 Overlay de combos para o **The King of Fighters XV**, feito como **addon do ReShade 6.8.0** (C++ com Dear ImGui). Ele desenha por dentro do jogo, então funciona igual no Windows e no Linux (Proton), inclusive em tela cheia. Mostra combos com setas e botões coloridos (A vermelho, B amarelo, C verde, D azul, iguais ao guia do KOF 2002), marca os passos executados, tem editor de combos e os combos do guia `kof-xv-guia`.
 
 - Repositório (público): https://github.com/GamosiDEV/kofxv-combo-overlay-mod, branch `main`.
-- Versão publicada: **v1.0.0** (veja "Versões publicadas" e o `CHANGELOG.md`).
+- Versão publicada: **v1.0.1** (veja "Versões publicadas" e o `CHANGELOG.md`).
 - Projetos irmãos: `../FGTAICA-project` (base de conhecimento de jogos de luta, foco SF6) e os repositórios `GamosiDEV/kof2002-arcade-easy-data` (guia do KOF 2002) e `GamosiDEV/kof-xv-guia` (guia do KOF XV, origem do `kof-guia.txt`).
 
 ## Usuário e preferências
@@ -210,7 +210,7 @@ O usuário pediu para fechar tudo numa 1.0.0 e deixar o git "bonitinho e organiz
 
 O usuário (agora no Windows nativo, GTX 1050 Ti, jogo em `A:\SteamLibrary`) passou por todos os personagens no Treino e mandou o `ReShade.ini` e o `ReShade.log`. O `CharacterMap` trouxe os 22 DLCs (tabela em `research/NOTAS.md`, "Nomes dos DLCs"); o log confirma cada um (combos marcados logo depois, a maioria com hits). Elenco base: passou pelos 29 não conferidos sem corrigir nenhum → marcados como conferidos; Blue Mary não deixou combo no log, mas o usuário confirmou que passou por ela → conferida também (os 39). Leitura da luta funcionou no Windows nativo (pontos achados pelo formato do código, mesmos deslocamentos do Linux). Uma lista de IDs feita pelo Gemini foi recusada: não batia com o jogo.
 - `src/characters.cpp`: `kBase` agora tem os DLCs; testes ajustados (340 verificações).
-- Versão 1.0.1 (README, guia, LEIA-ME, CHANGELOG, `docs/notas/v1.0.1.md`). Enviada no branch de trabalho; publicar (main + etiqueta `v1.0.1`) depende do ok do usuário.
+- Versão 1.0.1 (README, guia, LEIA-ME, CHANGELOG, `docs/notas/v1.0.1.md`). **Publicada (2026-12-04)** com o ok do usuário: ele criou a release `v1.0.1` pela página (alvo `main`, commit `d09f973`), o workflow anexou o zip. Zip conferido: 11 itens, DLL e textos na 1.0.1, nomes dos DLCs dentro da DLL.
 - **Etiquetas não saem desta nuvem** (push de tag e API de refs dão 403). O workflow agora aceita versão criada pela página do GitHub: se a release já existe, só anexa o zip (`--clobber`) e põe as notas de `docs/notas/<etiqueta>.md`. Caminho: o usuário cria a release `v1.0.1` (alvo `main`) em Releases > Draft a new release; a etiqueta nova dispara o workflow.
 - Ainda pendente: atalhos pelo controle (o `ReShade.ini` dele tem `PadShortcuts=1`, `PadHold=65541`, sem retorno do teste).
 
